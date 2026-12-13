@@ -96,6 +96,11 @@ await check("retirar oculta el documento de la biblioteca, la búsqueda, las cit
   assert.equal((await users.rui.get(`/spaces/${NORTE}/documents/${state.document}/versions`)).status, 404, "versions");
   assert(!(await state.v1docs()).includes(state.document), "/api/v1/documents");
   assert.equal(await state.v1doc(), 404, "/api/v1/documents/{id}");
+  // Carpetas y Actividad (U1) tampoco lo cuentan ni lo listan.
+  assert.equal((await users.rui.get(`/spaces/${NORTE}/folders`)).data.all, 0, "folder counts");
+  const activity = (await users.rui.get(`/spaces/${NORTE}/jobs`)).data;
+  assert(!activity.jobs.some((j) => j.document.id === state.document), "activity");
+  assert.equal(activity.counts.done, 0, "activity counts");
   // Nothing was deleted: rows and objects are still there.
   assert.equal(sql(`SELECT count(*) FROM fragment WHERE doc='${state.document}'`) !== "0", true);
   assert(existsSync(join(OBJECTS, NORTE, state.document)), "objects kept while in the trash");

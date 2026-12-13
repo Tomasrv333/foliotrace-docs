@@ -4,14 +4,14 @@ import { Plus } from "lucide-react";
 import { api, describe } from "../api";
 import { useSession } from "../session";
 
-type Entry = { key: string; label: string; active: boolean; sort: number };
+type Entry = { key: string; label: string; active: boolean; sort: number; parent?: string | null };
 type Catalog = { key: string; name: string; entries: Entry[] };
 
 export default function Catalogs() {
   const { space, can } = useSession();
   const [catalogs, setCatalogs] = useState<Catalog[]>([]);
   const [message, setMessage] = useState("");
-  const [draft, setDraft] = useState<Record<string, { key: string; label: string }>>({});
+  const [draft, setDraft] = useState<Record<string, { key: string; label: string; parent?: string }>>({});
   const base = `/spaces/${space.id}/catalogs`;
   const writable = can("catalogs.write");
 
@@ -56,6 +56,7 @@ export default function Catalogs() {
                     <b>{e.label}</b>
                     <small>
                       <code>{e.key}</code> · orden {e.sort}
+                      {e.parent && <> · dentro de {c.entries.find((p) => p.key === e.parent)?.label ?? e.parent}</>}
                     </small>
                   </div>
                   <span className="value" data-state={e.active ? "accepted" : "revoked"}>
@@ -78,7 +79,7 @@ export default function Catalogs() {
                 className="tools inline-form"
                 onSubmit={(ev) => {
                   ev.preventDefault();
-                  save(c.key, { key: d.key, label: d.label, active: true, sort: c.entries.length }, "Entrada guardada.").then(() =>
+                  save(c.key, { key: d.key, label: d.label, active: true, sort: c.entries.length, parent: d.parent || null }, "Entrada guardada.").then(() =>
                     setDraft({ ...draft, [c.key]: { key: "", label: "" } }),
                   );
                 }}
@@ -101,6 +102,21 @@ export default function Catalogs() {
                   value={d.label}
                   onChange={(ev) => setDraft({ ...draft, [c.key]: { ...d, label: ev.target.value } })}
                 />
+                {c.key === "folders" && c.entries.length > 0 && (
+                  <select
+                    className="field"
+                    aria-label="Carpeta superior"
+                    value={d.parent ?? ""}
+                    onChange={(ev) => setDraft({ ...draft, [c.key]: { ...d, parent: ev.target.value } })}
+                  >
+                    <option value="">En la raíz</option>
+                    {c.entries.filter((e) => e.active).map((e) => (
+                      <option key={e.key} value={e.key}>
+                        Dentro de {e.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button className="primary">
                   <Plus /> Añadir
                 </button>

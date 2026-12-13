@@ -126,6 +126,14 @@ try {
     await page.goto(WEB + "/catalogos");
     await page.getByText(/Solo lectura/).waitFor();
     assert.equal(await page.getByRole("button", { name: /Añadir/ }).count(), 0);
+    // U1: a reader browses folders and activity but cannot create folders, move or retry.
+    await page.goto(WEB + "/carpetas");
+    await page.locator(".folder-node").first().waitFor();
+    assert.equal(await page.locator("main").getByRole("checkbox").count(), 0, "reader cannot move");
+    assert.equal(await page.getByRole("button", { name: "Crear" }).count(), 0, "reader cannot create folders");
+    await page.goto(WEB + "/actividad");
+    await page.getByRole("group", { name: "Filtrar por estado" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Reintentar/ }).count(), 0);
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await page.waitForURL(/\/ingresar/);
     await page.goto(WEB + "/");
@@ -163,6 +171,34 @@ try {
     if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/biblioteca-carga.png` });
     await context.close();
     console.log("OK carga de PDF y reimportación sin duplicar");
+  }
+  {
+    // U1: the upload appears in Actividad; a folder is created, a document moved into it and counted.
+    const { context, page } = await signIn(1024, fixture.owner);
+    await page.goto(WEB + "/actividad");
+    const job = page.locator(".job", { hasText: "Reglamento de viajes" }).first();
+    await job.getByText("Lista", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^Lista/ }).click();
+    await page.getByRole("button", { name: /^Lista/, pressed: true }).waitFor();
+    assert.equal(await page.locator('.job:not([data-state="done"])').count(), 0, "filter by state");
+    assert(await noOverflow(page));
+    await page.goto(WEB + "/carpetas");
+    await page.getByPlaceholder("Nueva carpeta").fill("Viajes");
+    await page.getByRole("button", { name: "Crear" }).click();
+    const notice = page.locator(".notice");
+    await notice.getByText(/Carpeta «Viajes» creada/).waitFor();
+    await page.getByRole("checkbox", { name: "Seleccionar Reglamento de viajes" }).check();
+    await page.getByRole("combobox", { name: "Carpeta de destino" }).selectOption({ label: "Viajes" });
+    await page.getByRole("button", { name: "Mover", exact: true }).click();
+    await notice.getByText(/Se movió 1 documento a «Viajes»/).waitFor();
+    const node = page.locator(".folder-node", { hasText: "Viajes" });
+    assert.equal(await node.locator("small").innerText(), "1");
+    await node.click();
+    await page.getByRole("region", { name: "Viajes" }).locator(".folder-doc", { hasText: "Reglamento de viajes" }).waitFor();
+    assert(await noOverflow(page));
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/carpetas.png` });
+    await context.close();
+    console.log("OK carpetas y actividad");
   }
   {
     // Papelera: retirar con deshacer, restaurar desde la papelera y eliminar definitivamente con confirmación.

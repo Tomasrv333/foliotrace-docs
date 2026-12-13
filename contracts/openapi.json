@@ -543,7 +543,7 @@
       }
      },
      "422": {
-      "description": "invalid_key | invalid_label | invalid_sort",
+      "description": "invalid_key | invalid_label | invalid_sort | invalid_parent | unknown_parent | folder_cycle | folder_too_deep",
       "content": {
        "application/json": {
         "schema": {
@@ -577,6 +577,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9999
+         },
+         "parent": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "U1: parent folder key (folders catalog only)"
          }
         },
         "required": [
@@ -932,6 +939,24 @@
        "type": "string"
       },
       "description": "H4: only documents with this tag (catalog key)"
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "U1: folder key, or _none for documents outside every folder"
+     },
+     {
+      "name": "deep",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "U1: with folder, include the documents of every subfolder"
      }
     ]
    }
@@ -3034,6 +3059,209 @@
     }
    }
   },
+  "/api/app/spaces/{space}/folders": {
+   "get": {
+    "operationId": "listFolders",
+    "responses": {
+     "200": {
+      "description": "Folder tree with direct and subtree document counts",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FolderTree"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/documents/move": {
+   "post": {
+    "operationId": "moveDocuments",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "documents": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "minItems": 1,
+          "maxItems": 100
+         },
+         "folder": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "Active folder key; null takes the documents out of every folder"
+         }
+        },
+        "required": [
+         "documents"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "All moved or none (moved and unchanged counts)"
+     },
+     "422": {
+      "description": "invalid_documents | unknown_folder",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.move",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/jobs": {
+   "get": {
+    "operationId": "listJobs",
+    "parameters": [
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "pending | processing | done | error | revoked"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "1 to 200, default 50"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "Last job of the previous page (keyset pagination)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Ingestion jobs of the space, newest first, with counts per state",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobActivity"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_state",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
   "/api/app/spaces/{space}/documents/{document}": {
    "delete": {
     "operationId": "trashDocument",
@@ -3078,7 +3306,7 @@
       "session": []
      }
     ],
-    "description": "Moves the document to the trash. It disappears from the library, search, chat, citations, files and /api/v1 until restored. Nothing is deleted until retention.trashDays pass."
+    "description": "Moves the document to the trash. It disappears from the library, folders, search, chat, citations, files and /api/v1 until restored. Nothing is deleted until retention.trashDays pass."
    }
   },
   "/api/app/spaces/{space}/trash": {
@@ -4081,6 +4309,136 @@
        },
        "name": {
         "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "FolderTree": {
+    "type": "object",
+    "properties": {
+     "all": {
+      "type": "integer"
+     },
+     "unfiled": {
+      "type": "integer"
+     },
+     "maxDepth": {
+      "type": "integer"
+     },
+     "folders": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "key": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "parent": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "active": {
+         "type": "boolean"
+        },
+        "sort": {
+         "type": "integer"
+        },
+        "documents": {
+         "type": "integer",
+         "description": "Directly in the folder"
+        },
+        "total": {
+         "type": "integer",
+         "description": "In the folder and its subfolders"
+        }
+       }
+      }
+     }
+    }
+   },
+   "JobActivity": {
+    "type": "object",
+    "properties": {
+     "counts": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "next": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "jobs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "pending",
+          "processing",
+          "done",
+          "error",
+          "revoked"
+         ]
+        },
+        "attempts": {
+         "type": "integer"
+        },
+        "maxAttempts": {
+         "type": "integer"
+        },
+        "error": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Worker error code, never document content"
+        },
+        "canRetry": {
+         "type": "boolean"
+        },
+        "requestedBy": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "source": {
+         "type": "string"
+        },
+        "document": {
+         "type": "object"
+        },
+        "version": {
+         "type": "object"
+        },
+        "createdAt": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "finishedAt": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "format": "date-time"
+        }
        }
       }
      }

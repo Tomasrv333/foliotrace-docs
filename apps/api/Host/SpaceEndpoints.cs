@@ -58,6 +58,8 @@ static partial class SpaceEndpoints
         MapLibrary(s);
         MapSources(s);
         MapChat(s);
+        MapFolders(s);
+        MapActivity(s);
         ServiceEndpoints.MapClients(s, (route, permission) => route.Require(permission), http => http.Actor());
         s.MapGet("/audit", (HttpContext http, Db db, int? limit) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT e.id, e.at, e.actor, a.email, e.action, e.target, e.detail::text FROM audit_event e " +
@@ -156,8 +158,8 @@ static partial class SpaceEndpoints
     {
         s.MapGet("/catalogs", (HttpContext http, Db db) => db.Space(http.Actor().Space, async tx =>
         {
-            var rows = await tx.Rows("SELECT catalog, key, label, active, sort FROM catalog_entry ORDER BY catalog, sort, key",
-                r => (Catalog: r.GetString(0), Entry: new CatalogEntry(r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4))));
+            var rows = await tx.Rows("SELECT catalog, key, label, active, sort, parent FROM catalog_entry ORDER BY catalog, sort, key",
+                r => (Catalog: r.GetString(0), Entry: new CatalogEntry(r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4), r.StringOrNull(5))));
             return Results.Ok(Catalogs.Names.Select(c => new
             {
                 key = c.Key, name = c.Value, entries = rows.Where(r => r.Catalog == c.Key).Select(r => r.Entry),
@@ -168,15 +170,25 @@ static partial class SpaceEndpoints
         {
             var actor = http.Actor();
             if (!Catalogs.Exists(catalog)) return Task.FromResult(NotFound());
-            var entry = new CatalogEntry(key, body.Label?.Trim() ?? "", body.Active ?? true, body.Sort ?? 0);
+            var parent = string.IsNullOrEmpty(body.Parent) ? null : body.Parent;
+            var entry = new CatalogEntry(key, body.Label?.Trim() ?? "", body.Active ?? true, body.Sort ?? 0, parent);
             if (Catalogs.Validate(entry) is { } error) return Task.FromResult(Invalid("invalid_" + error));
+            if (parent is not null && catalog != "folders") return Task.FromResult(Invalid("invalid_parent"));
             return db.Space(actor.Space, async tx =>
             {
-                var before = await tx.Row("SELECT label, active, sort FROM catalog_entry WHERE catalog=@c AND key=@k FOR UPDATE",
-                    r => new { label = r.GetString(0), active = r.GetBoolean(1), sort = r.GetInt32(2) }, ("c", catalog), ("k", key));
-                await tx.Exec("INSERT INTO catalog_entry(space,catalog,key,label,active,sort) VALUES (@s,@c,@k,@l,@a,@o) " +
-                              "ON CONFLICT (space,catalog,key) DO UPDATE SET label=@l, active=@a, sort=@o, updated_at=now()",
-                    ("s", actor.Space), ("c", catalog), ("k", key), ("l", entry.Label), ("a", entry.Active), ("o", entry.Sort));
+                var before = await tx.Row("SELECT label, active, sort, parent FROM catalog_entry WHERE catalog=@c AND key=@k FOR UPDATE",
+                    r => new { label = r.GetString(0), active = r.GetBoolean(1), sort = r.GetInt32(2), parent = r.StringOrNull(3) }, ("c", catalog), ("k", key));
+                if (catalog == "folders")
+                {
+                    // U1: the tree is checked under a lock so two concurrent changes cannot form a cycle.
+                    await tx.Exec("SELECT pg_advisory_xact_lock(hashtext('folders:' || @s))", ("s", actor.Space.ToString()));
+                    var tree = await FolderTree(tx);
+                    tree[key] = null;
+                    if (Folders.CheckParent(key, parent, tree) is { } invalid) return Invalid(invalid);
+                }
+                await tx.Exec("INSERT INTO catalog_entry(space,catalog,key,label,active,sort,parent) VALUES (@s,@c,@k,@l,@a,@o,@p) " +
+                              "ON CONFLICT (space,catalog,key) DO UPDATE SET label=@l, active=@a, sort=@o, parent=@p, updated_at=now()",
+                    ("s", actor.Space), ("c", catalog), ("k", key), ("l", entry.Label), ("a", entry.Active), ("o", entry.Sort), ("p", parent));
                 await tx.Audit(actor.Space, actor.Account, before is null ? "catalog.created" : "catalog.updated", $"{catalog}:{key}",
                     new { before, after = entry });
                 return Results.Ok(entry);
@@ -308,10 +320,15 @@ static partial class SpaceEndpoints
 
         // Rows show the active (ready) revision and the state of the latest one, so an import in
         // progress or failed is visible. Documents whose only version was rejected are hidden.
-        s.MapGet("/documents", (HttpContext http, Db db, string? source, string? tag) =>
+        // U1: `folder` filters by a folder key (with `deep=true`, its whole subtree) or `_none` for
+        // documents outside every folder.
+        s.MapGet("/documents", (HttpContext http, Db db, string? source, string? tag, string? folder, bool? deep) =>
         {
             if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Task.FromResult(Invalid("invalid_source"));
-            return db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
+            return db.Space(http.Actor().Space, async tx =>
+            {
+            var folders = await FolderFilter(tx, folder, deep);
+            return Results.Ok(await tx.Rows(
             "SELECT d.id, d.title, d.active_version, av.label, av.created_at, " +
             "(SELECT count(*)::int FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected'), " +
             "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error, coalesce(av.format, lv.format), lv.format, " +
@@ -321,7 +338,8 @@ static partial class SpaceEndpoints
             "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
             "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
             "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL AND d.deleted_at IS NULL " + OriginFilter +
-            "AND (@tag::text IS NULL OR EXISTS (SELECT 1 FROM document_tag t WHERE t.space=d.space AND t.doc=d.id AND t.tag=@tag::text)) ORDER BY d.title, d.id",
+            "AND (@tag::text IS NULL OR EXISTS (SELECT 1 FROM document_tag t WHERE t.space=d.space AND t.doc=d.id AND t.tag=@tag::text)) " +
+            "AND (NOT @unfiled OR d.folder IS NULL) AND (@folders::text[] IS NULL OR d.folder = ANY(@folders::text[])) ORDER BY d.title, d.id",
             r => new
             {
                 id = r.GetGuid(0), title = r.GetString(1), activeVersion = r.GuidOrNull(2), label = r.StringOrNull(3),
@@ -333,7 +351,8 @@ static partial class SpaceEndpoints
                     version = r.GetGuid(6), label = r.StringOrNull(7), state = r.GetString(8),
                     job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12), format = r.GetString(14),
                 },
-            }, ("src", source), ("tag", tag))));
+            }, ("src", source), ("tag", tag), ("unfiled", folder == Folders.Unfiled), ("folders", folders)));
+            });
         })
             .Require(Permission.DocumentsRead);
 
@@ -537,7 +556,7 @@ sealed record DocumentOrigin(string Kind, Guid? Connection, string? Provider, st
 
 record RoleRequest(string? Role);
 record InviteRequest(string? Email, string? Role, double? Days);
-record CatalogRequest(string? Label, bool? Active, int? Sort);
+record CatalogRequest(string? Label, bool? Active, int? Sort, string? Parent);
 record DraftRequest(int BasedOn, JsonObject? Settings);
 record PublishRequest(int Draft);
 record RollbackRequest(int To, int Current);
