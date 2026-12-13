@@ -9,6 +9,8 @@ services:
       - 127.0.0.1:${FOLIO_DB_PORT:-5432}:5432
     volumes:
       - data:/var/lib/postgresql/data
+      # H5: migrations for infra/migrate.sh (docker compose exec db /infra/migrate.sh).
+      - ./infra:/infra:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "folio"]
       interval: 2s
@@ -19,7 +21,10 @@ services:
     # worker can both create and delete objects in the shared FOLIO_OBJECTS_DIR.
     user: ${FOLIO_WORKER_USER:-root}
     environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db/folio
+      # H5: FOLIO_WORKER_DATABASE_URL=postgresql://folio_worker:...@db/folio runs the worker with its
+      # least-privilege role (infra/009.sql). The default owner login is kept for the dev tools
+      # (folio.demo, folio.bench) that recreate fixtures.
+      DATABASE_URL: ${FOLIO_WORKER_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@db/folio}
       FOLIO_OBJECTS: /objects
       # H3: real embeddings when set (with the embed service). Empty keeps the lexical double.
       FOLIO_EMBED_URL: ${FOLIO_EMBED_URL:-}
@@ -38,7 +43,8 @@ services:
   embed:
     profiles: [embed]
     build: infra/embed
-    command: ["-m", "/models/embeddinggemma-300M-Q8_0.gguf", "--embedding", "--host", "0.0.0.0", "--port", "8080",
+    # FOLIO_EMBED_FILE selects the GGUF (H5): EmbeddingGemma here, Granite in deploy/compose.yaml.
+    command: ["-m", "/models/${FOLIO_EMBED_FILE:-embeddinggemma-300M-Q8_0.gguf}", "--embedding", "--host", "0.0.0.0", "--port", "8080",
               "-t", "${FOLIO_EMBED_THREADS:-4}", "-c", "2048", "-b", "2048", "-ub", "2048"]
     ports:
       - 127.0.0.1:${FOLIO_EMBED_PORT:-8090}:8080

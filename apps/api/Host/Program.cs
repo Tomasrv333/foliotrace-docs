@@ -14,14 +14,25 @@ var options = new FolioOptions(
     // D1 is open: the enabled extensions are a setting (default: all of Uploads.Known).
     Uploads.Enabled(config["Folio:Formats"]));
 
+// H5: the API connects as folio_api (infra/009.sql), a login without ownership, DDL or
+// superuser rights. Outside Development it refuses to start as an owner or superuser.
 var connection = config.GetConnectionString("Folio") ?? new NpgsqlConnectionStringBuilder
 {
     Host = config["Folio:DbHost"] ?? "127.0.0.1",
     Port = config.GetValue("Folio:DbPort", 5432),
     Database = "folio",
-    Username = "postgres",
-    Password = config["POSTGRES_PASSWORD"],
+    Username = config["Folio:DbUser"] ?? "postgres",
+    Password = config["Folio:DbPassword"] ?? config["POSTGRES_PASSWORD"],
+    ApplicationName = "foliotrace-api",
 }.ConnectionString;
+
+// Logs: no request URLs (queries carry questions and ids), JSON lines outside Development.
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+if (config.GetValue("Folio:Telemetry:JsonLogs", !builder.Environment.IsDevelopment()))
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(o => o.UseUtcTimestamp = true);
+}
 
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<IClock, SystemClock>();
@@ -60,6 +71,12 @@ builder.Services.AddSingleton<IDocumentSource, DriveSource>();
 builder.Services.AddSingleton<IDocumentSource, LocalFolderSource>();
 builder.Services.AddSingleton<SourceAdapters>();
 builder.Services.AddSingleton<DriveOAuth>();
+// H5: external API, telemetry and retention.
+builder.Services.AddSingleton(ApiOptions.From(config));
+builder.Services.AddSingleton<Quota>();
+builder.Services.AddSingleton<Telemetry>();
+builder.Services.AddSingleton<Retention>();
+builder.Services.AddHostedService<RetentionService>();
 
 var oidc = config.GetSection("Folio:Oidc");
 var oidcEnabled = !string.IsNullOrEmpty(oidc["ClientId"]);
@@ -73,13 +90,15 @@ if (oidcEnabled)
 }
 builder.Services.AddAuthorization();
 
-if (args is ["invite", ..])
+if (args is [("invite" or "service-client" or "retention" or "db-check") and var command, ..])
 {
-    await Cli.Invite(builder.Build().Services, args[1..]);
+    await Cli.Run(command, builder.Build().Services, args[1..]);
     return;
 }
 
 var app = builder.Build();
+app.Services.GetRequiredService<Telemetry>();
+await DbCheck.EnsureLeastPrivilege(app.Services.GetRequiredService<NpgsqlDataSource>(), config, builder.Environment.IsDevelopment());
 // The browser reaches the API through the web origin; build callback URLs from that origin only.
 app.Use((context, next) =>
 {
@@ -106,6 +125,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", (CheckHealth query) => query.Execute());
+Telemetry.Map(app);
+ServiceEndpoints.Map(app);
 var api = app.MapGroup("/api/app");
 Identity.Map(api, oidcEnabled);
 SpaceEndpoints.MapDriveCallback(api);

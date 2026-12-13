@@ -583,3 +583,95 @@ public class GroundingTests
         Assert.Contains("[2] Contrato de arrendamiento, página 2:", r.User);
     }
 }
+
+public class ServiceAccessTests
+{
+    sealed class Clock(DateTimeOffset now) : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = now;
+    }
+
+    [Fact]
+    public void Client_scopes_are_known_distinct_and_required()
+    {
+        Assert.Equal(["documents.read", "search.query"], ServiceScopes.ForClient(["search.query", "documents.read", "search.query"]));
+        Assert.Null(ServiceScopes.ForClient([]));
+        Assert.Null(ServiceScopes.ForClient(["documents.write"]));
+        Assert.Null(ServiceScopes.ForClient([null]));
+    }
+
+    [Fact]
+    public void A_token_never_carries_more_than_the_client_was_granted()
+    {
+        string[] granted = ["documents.read"];
+        Assert.Equal(["documents.read"], ServiceScopes.ForToken(null, granted));
+        Assert.Equal(["documents.read"], ServiceScopes.ForToken("documents.read", granted));
+        Assert.Null(ServiceScopes.ForToken("documents.read search.query", granted));
+        Assert.Null(ServiceScopes.ForToken("members.read", granted));
+    }
+
+    [Fact]
+    public void The_previous_secret_works_only_during_the_grace_period()
+    {
+        var now = DateTimeOffset.Parse("2026-12-13T10:00:00Z");
+        var current = Tokens.Hash("new");
+        var previous = Tokens.Hash("old");
+        Assert.True(ServiceClients.SecretMatches(Tokens.Hash("new"), current, previous, now.AddHours(1), now));
+        Assert.True(ServiceClients.SecretMatches(Tokens.Hash("old"), current, previous, now.AddHours(1), now));
+        Assert.False(ServiceClients.SecretMatches(Tokens.Hash("old"), current, previous, now.AddHours(-1), now));
+        Assert.False(ServiceClients.SecretMatches(Tokens.Hash("old"), current, null, null, now));
+        Assert.False(ServiceClients.SecretMatches(Tokens.Hash("otro"), current, previous, now.AddHours(1), now));
+    }
+
+    [Theory]
+    [InlineData("Intranet", true)]
+    [InlineData("  ", false)]
+    [InlineData(null, false)]
+    [InlineData("bot\nmalo", false)]
+    public void Client_names_are_short_and_printable(string? name, bool valid) =>
+        Assert.Equal(valid, ServiceClients.ValidName(name));
+
+    [Fact]
+    public void Quota_is_per_key_and_resets_each_minute()
+    {
+        var clock = new Clock(DateTimeOffset.Parse("2026-12-13T10:00:10Z"));
+        var quota = new Quota(clock);
+        Assert.True(quota.TryTake("a", 2, out _));
+        Assert.True(quota.TryTake("a", 2, out _));
+        Assert.False(quota.TryTake("a", 2, out var wait));
+        Assert.Equal(50, wait);
+        Assert.True(quota.TryTake("b", 2, out _));
+        clock.UtcNow = clock.UtcNow.AddSeconds(50);
+        Assert.True(quota.TryTake("a", 2, out _));
+    }
+
+    [Fact]
+    public void Cursors_round_trip_and_reject_garbage()
+    {
+        var id = Guid.NewGuid();
+        Assert.True(Cursor.TryDecode(Cursor.Encode(id), out var back));
+        Assert.Equal(id, back);
+        Assert.True(Cursor.TryDecode(null, out var none));
+        Assert.Null(none);
+        Assert.False(Cursor.TryDecode("no-es-un-cursor", out _));
+        Assert.False(Cursor.TryDecode("!!!!!!!!!!!!!!!!!!!!!!", out _));
+    }
+
+    [Fact]
+    public void Integrations_are_managed_by_owners_only()
+    {
+        Assert.Equal(Decision.Allowed, Access.Authorize(Roles.Owner, Permission.IntegrationsManage));
+        foreach (var role in new[] { Roles.Admin, Roles.Editor, Roles.Reader })
+            Assert.Equal(Decision.Forbidden, Access.Authorize(role, Permission.IntegrationsManage));
+    }
+
+    [Fact]
+    public void Retention_defaults_follow_the_D6_proposal()
+    {
+        var defaults = Parameters.Defaults();
+        Assert.Equal(180, defaults["retention.chatDays"]!.GetValue<int>());
+        Assert.Equal(30, defaults["retention.trashDays"]!.GetValue<int>());
+        Assert.Empty(Parameters.Validate(new JsonObject { ["retention.chatDays"] = 0 }).Errors);
+        Assert.Equal("range", Parameters.Validate(new JsonObject { ["retention.chatDays"] = -1 }).Errors.Single().Code);
+    }
+}

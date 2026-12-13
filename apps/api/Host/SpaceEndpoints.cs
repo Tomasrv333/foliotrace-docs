@@ -58,6 +58,7 @@ static partial class SpaceEndpoints
         MapLibrary(s);
         MapSources(s);
         MapChat(s);
+        ServiceEndpoints.MapClients(s, (route, permission) => route.Require(permission), http => http.Actor());
         s.MapGet("/audit", (HttpContext http, Db db, int? limit) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT e.id, e.at, e.actor, a.email, e.action, e.target, e.detail::text FROM audit_event e " +
             "LEFT JOIN account a ON a.id=e.actor ORDER BY e.id DESC LIMIT @l",
@@ -339,54 +340,8 @@ static partial class SpaceEndpoints
         // and the SQL names the space again. Three independent layers keep fragments in their space.
         // H3: exact vector search with the configured model (chosen in evals/h3/umbrales.json), at
         // most two fragments per page so one page cannot fill the evidence budget.
-        s.MapGet("/search", async (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
-        {
-            var actor = http.Actor();
-            if (q is null || q.Trim().Length is 0 or > 500) return Invalid("invalid_query");
-            if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Invalid("invalid_source");
-            var tokens = LexicalHashEmbedder.Tokens(q);
-            float[] embedded;
-            try
-            {
-                embedded = tokens.Count == 0 ? [] : await embedder.EmbedQueryAsync(q, http.RequestAborted);
-            }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !http.RequestAborted.IsCancellationRequested)
-            {
-                return Results.Json(new { error = "embedder_unavailable" }, statusCode: 503);
-            }
-            return await db.Space(actor.Space, async tx =>
-            {
-                var (revision, settings) = await ActiveSettings(tx);
-                var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
-                var minSimilarity = Parameters.Number(settings["retrieval.minSimilarity"]!);
-                var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
-                var hits = tokens.Count == 0 ? [] : await tx.Rows(
-                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
-                    OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
-                    "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " + OriginJoin +
-                    " WHERE f.space=@s AND f.model=@m AND v.state='ready' " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
-                    r => new
-                    {
-                        page = (r.GetGuid(1), r.GetGuid(2), r.GetInt32(4)),
-                        hit = new
-                        {
-                            citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
-                            text = r.GetString(6), title = r.GetString(7), label = r.StringOrNull(8), similarity = Math.Round(r.GetDouble(9), 4),
-                            origin = Origin(r, 10),
-                        },
-                    },
-                    ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("k", topK * 3), ("src", source));
-                var results = hits.Where(h => h.hit.similarity >= minSimilarity)
-                    .GroupBy(h => h.page).SelectMany(g => g.Take(2)).Select(h => h.hit)
-                    .OrderByDescending(h => h.similarity).Take(topK).ToList();
-                return Results.Ok(new
-                {
-                    query = q, scope = source is null ? "space" : "source", source,
-                    parameters = new { revision, topK, minSimilarity, embedder = embedder.Name, method = "vector" },
-                    insufficient = results.Count == 0, results,
-                });
-            });
-        }).Require(Permission.DocumentsRead);
+        s.MapGet("/search", (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
+            Search(db, embedder, http.Actor().Space, q, source, http.RequestAborted)).Require(Permission.DocumentsRead);
 
         s.MapGet("/citations/{fragment:guid}", (HttpContext http, Db db, Guid fragment, Guid document, Guid version) =>
             db.Space(http.Actor().Space, async tx =>
@@ -497,6 +452,55 @@ static partial class SpaceEndpoints
         var extension = Path.GetExtension(key);
         var name = new string((filename ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.').ToArray()).Trim();
         return name.Length is > 0 and <= 120 && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name : "documento" + extension;
+    }
+
+    /// <summary>Library search, shared by the web route and the external API (/api/v1/search).</summary>
+    internal static async Task<IResult> Search(Db db, IEmbedder embedder, Guid space, string? q, string? source, CancellationToken aborted)
+    {
+        if (q is null || q.Trim().Length is 0 or > 500) return Invalid("invalid_query");
+        if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Invalid("invalid_source");
+        var tokens = LexicalHashEmbedder.Tokens(q);
+        float[] embedded;
+        try
+        {
+            embedded = tokens.Count == 0 ? [] : await embedder.EmbedQueryAsync(q, aborted);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !aborted.IsCancellationRequested)
+        {
+            return Results.Json(new { error = "embedder_unavailable" }, statusCode: 503);
+        }
+        return await db.Space(space, async tx =>
+        {
+            var (revision, settings) = await ActiveSettings(tx);
+            var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
+            var minSimilarity = Parameters.Number(settings["retrieval.minSimilarity"]!);
+            var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
+            var hits = tokens.Count == 0 ? [] : await tx.Rows(
+                "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
+                OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
+                "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " + OriginJoin +
+                " WHERE f.space=@s AND f.model=@m AND v.state='ready' " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
+                r => new
+                {
+                    page = (r.GetGuid(1), r.GetGuid(2), r.GetInt32(4)),
+                    hit = new
+                    {
+                        citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
+                        text = r.GetString(6), title = r.GetString(7), label = r.StringOrNull(8), similarity = Math.Round(r.GetDouble(9), 4),
+                        origin = Origin(r, 10),
+                    },
+                },
+                ("q", vector), ("s", space), ("m", embedder.Name), ("k", topK * 3), ("src", source));
+            var results = hits.Where(h => h.hit.similarity >= minSimilarity)
+                .GroupBy(h => h.page).SelectMany(g => g.Take(2)).Select(h => h.hit)
+                .OrderByDescending(h => h.similarity).Take(topK).ToList();
+            return Results.Ok(new
+            {
+                query = q, scope = source is null ? "space" : "source", source,
+                parameters = new { revision, topK, minSimilarity, embedder = embedder.Name, method = "vector" },
+                insufficient = results.Count == 0, results,
+            });
+        });
     }
 
     /// <summary>
