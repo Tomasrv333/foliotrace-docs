@@ -1357,3 +1357,137 @@ dialog.import {
 .setting progress::-moz-progress-bar {
   background: var(--accent, var(--ink));
 }
+
+/* U1 · folders and ingestion activity */
+.folders {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 22px;
+  align-items: start;
+}
+.folder-tree {
+  padding: 0;
+  position: sticky;
+  top: 0;
+}
+.folder-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.folder-tree ul ul {
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+  margin-left: 18px;
+}
+.folder-root {
+  margin-top: 10px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid var(--line);
+}
+.folder-node {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  margin: 1px 0;
+  color: #484946;
+  overflow-wrap: anywhere;
+}
+.folder-node:hover {
+  background: var(--wash);
+}
+.folder-node[aria-current] {
+  background: var(--hover);
+  color: var(--ink);
+  font-weight: 600;
+}
+.folder-node[aria-current] svg {
+  color: var(--accent);
+}
+.folder-node[data-inactive] {
+  color: var(--soft);
+}
+.folder-new {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.folder-docs .subhead {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.folder-docs .tools {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.check input,
+.folder-doc input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--ink);
+}
+.folder-doc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+}
+.move-bar select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 280px;
+}
+.job-filter {
+  margin-top: 22px;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.job-filter small {
+  margin-left: 4px;
+}
+.job b {
+  overflow-wrap: anywhere;
+}
+.job .state.error {
+  color: var(--accent);
+}
+.job-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 132px;
+  justify-content: flex-end;
+}
+.job-side .row-action {
+  position: static;
+  transform: none;
+}
+.job[data-state="error"] .value[data-state="revoked"] {
+  color: var(--accent);
+  border-color: #f0c9b6;
+}
+.more {
+  margin-top: 16px;
+}
+@media (max-width: 1160px) {
+  .folders {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .folder-tree {
+    position: static;
+  }
+}
+@media (max-width: 760px) {
+  .job-side {
+    min-width: 0;
+    justify-content: flex-start;
+  }
+}

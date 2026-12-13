@@ -1,4 +1,4 @@
-# ADR 010 · Reindexar sin volver a importar (R1)
+# ADR 012 · Reindexar sin volver a importar (R1)
 
 Estado: aceptado · 13 de diciembre de 2026. Primer ítem del roadmap después del MVP.
 
@@ -16,7 +16,7 @@ Hasta H5 cada fragmento guardaba un solo vector y su modelo, y la búsqueda filt
 - **Cancelar no borra lo preparado.** El índice activo no se toca y una ejecución posterior hacia el mismo modelo continúa donde quedó.
 - **Solo modelos alcanzables.** La API rechaza preparar un modelo con el que no puede embeber preguntas (`model_unavailable`), y el worker marca la ejecución como fallida si no lo tiene (`embedder_missing`). Los modelos extra se configuran con `Folio__Embedder__Others` y `FOLIO_EMBED_MODELS` (`modelo=url;...`); la distribución añade el servicio opcional `embed-next`.
 - **Similitud mínima.** Si el espacio no publicó otro valor que la calibración de la instancia, se aplica la del modelo activo (umbrales congelados de H3); un valor publicado por el espacio siempre gana.
-- **Permiso nuevo** `index.manage` para propietarios y administradores. Cinco rutas nuevas en contracts/openapi.json; la matriz de H1 pasa a 51 rutas.
+- **Permiso nuevo** `index.manage` para propietarios y administradores. Cinco rutas nuevas en contracts/openapi.json, cubiertas por la matriz de H1.
 - **Doble de prueba.** `folio-lexical-hash-v1-512` es el doble léxico con otra dimensión. Permite probar el cambio de punta a punta sin descargar modelos y está fijado en C# y Python con el mismo vector de referencia.
 
 ## Pruebas

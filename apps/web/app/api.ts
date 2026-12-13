@@ -95,6 +95,13 @@ export const errorText: Record<string, string> = {
   run_closed: "Esa reindexación ya terminó.",
   no_previous_index: "No hay un índice anterior al que volver.",
   index_model_unavailable: "El modelo del índice de este espacio no está configurado en la instancia.",
+  unknown_folder: "Esa carpeta no existe o está inactiva.",
+  unknown_parent: "La carpeta superior no existe en este espacio.",
+  folder_cycle: "Una carpeta no puede quedar dentro de sí misma ni de una subcarpeta suya.",
+  folder_too_deep: "Se alcanzó la profundidad máxima de carpetas.",
+  invalid_parent: "Solo las carpetas pueden tener carpeta superior.",
+  invalid_documents: "Elige entre 1 y 100 documentos.",
+  invalid_state: "Ese estado no existe.",
   document_from_source: "Este documento viene de una fuente: reimpórtalo desde ella para crear una revisión.",
 };
 
