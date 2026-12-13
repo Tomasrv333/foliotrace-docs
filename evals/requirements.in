@@ -1,3 +1,5 @@
 reportlab==4.4.9
 pdfplumber==0.11.9
 jsonschema==4.25.1
+python-docx==1.2.0
+openpyxl==3.1.5

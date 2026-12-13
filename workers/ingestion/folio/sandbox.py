@@ -1,39 +1,52 @@
-"""Isolated PDF parsing. Runs in a child process with CPU, memory and page limits.
+"""Isolated parsing. Runs in a child process with CPU, memory and page limits.
 
-    python -m folio.sandbox <path> <max_pages>
+    python -m folio.sandbox <path> <max_pages> <outdir>
 
-Prints the blocks as JSON on stdout. Exit code 2 means too many pages, 3 an unreadable PDF.
-The parent (folio.jobs) applies resource limits and a wall-clock timeout; nothing from the
-document is logged.
+The format comes from the object key's extension (the API derives it from the accepted
+extension and checks the file signature). Prints {"blocks", "pages", "view", "engine"} as JSON on
+stdout; derived views (DOCX rendition, image pages) are written under <outdir>. A refusal prints
+{"error": code} and exits with REFUSED. The parent (folio.jobs) applies resource limits and a
+wall-clock timeout; nothing from the document is logged.
 """
 import json
+import os
 import sys
+from pathlib import Path
 
-TOO_MANY_PAGES = 2
-INVALID_PDF = 3
+REFUSED = 4
+
+
+def extract(path: Path, max_pages: int, outdir: Path) -> dict:
+    from . import formats
+
+    fmt = formats.of_key(path.name)
+    if fmt == "pdf":
+        from .scans import pdf
+        return pdf(path, max_pages)
+    if fmt == "image":
+        from .scans import image
+        return image(path, max_pages, outdir)
+    if fmt == "docx":
+        from .office import docx
+        return docx(path, max_pages, outdir, int(os.environ.get("FOLIO_PARSE_SECONDS", "120")))
+    from .sheets import xlsx
+    return xlsx(path, max_pages)
 
 
 def main(argv) -> int:
-    path, max_pages = argv[0], int(argv[1])
-    import pdfplumber
+    from .formats import Refused
 
-    from .extract import extract
-
+    path, max_pages = Path(argv[0]), int(argv[1])
+    outdir = Path(argv[2]) if len(argv) > 2 else Path(os.environ.get("TMPDIR", "/tmp"))
     try:
-        with pdfplumber.open(path) as pdf:
-            pages = len(pdf.pages)
-    except Exception:
-        return INVALID_PDF
-    if pages == 0:
-        return INVALID_PDF
-    if pages > max_pages:
-        return TOO_MANY_PAGES
-    try:
-        blocks = extract(path)
-    except Exception:
-        return INVALID_PDF
-    json.dump([{"page": b.page, "index": b.index, "text": b.text, "region": list(b.region),
-                "pageSize": list(b.page_size)} for b in blocks], sys.stdout)
+        result = extract(path, max_pages, outdir)
+    except Refused as e:
+        json.dump({"error": str(e)}, sys.stdout)
+        return REFUSED
+    if not result["blocks"]:
+        json.dump({"error": "no_text"}, sys.stdout)
+        return REFUSED
+    json.dump(result, sys.stdout, ensure_ascii=False)
     return 0
 
 

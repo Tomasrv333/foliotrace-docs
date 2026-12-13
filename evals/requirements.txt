@@ -12,10 +12,16 @@ charset-normalizer==3.5.3
     #   reportlab
 cryptography==51.0.1
     # via pdfminer-six
+et-xmlfile==2.0.0
+    # via openpyxl
 jsonschema==4.25.1
     # via -r evals/requirements.in
 jsonschema-specifications==2025.9.1
     # via jsonschema
+lxml==6.2.1
+    # via python-docx
+openpyxl==3.1.5
+    # via -r evals/requirements.in
 pdfminer-six==20251230
     # via pdfplumber
 pdfplumber==0.11.9
@@ -28,6 +34,8 @@ pycparser==3.12
     # via cffi
 pypdfium2==5.15.2
     # via pdfplumber
+python-docx==1.2.0
+    # via -r evals/requirements.in
 referencing==0.37.0
     # via
     #   jsonschema
@@ -39,4 +47,4 @@ rpds-py==2026.9.1
     #   jsonschema
     #   referencing
 typing-extensions==4.16.0
-    # via referencing
+    # via python-docx

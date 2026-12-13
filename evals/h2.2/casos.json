@@ -1,0 +1,208 @@
+[
+  {
+    "id": "escaneo-p1",
+    "file": "escaneo.pdf",
+    "format": "pdf",
+    "question": "¿Qué plazo tengo para registrar gastos?",
+    "answer": "10 días",
+    "expect": {
+      "page": 1,
+      "region": [
+        35,
+        185,
+        405,
+        250
+      ],
+      "unit": "pt",
+      "ocr": true
+    }
+  },
+  {
+    "id": "escaneo-p2",
+    "file": "escaneo.pdf",
+    "format": "pdf",
+    "question": "¿Quién revisa los recibos?",
+    "answer": "Finanzas",
+    "expect": {
+      "page": 2,
+      "region": [
+        35,
+        185,
+        405,
+        230
+      ],
+      "unit": "pt",
+      "ocr": true
+    }
+  },
+  {
+    "id": "png-total",
+    "file": "recibo.png",
+    "format": "image",
+    "question": "¿Cuál es el total pagado en el recibo?",
+    "answer": "84.500",
+    "expect": {
+      "page": 1,
+      "region": [
+        60,
+        508,
+        681,
+        587
+      ],
+      "unit": "px",
+      "ocr": true
+    }
+  },
+  {
+    "id": "png-concepto",
+    "file": "recibo.png",
+    "format": "image",
+    "question": "¿Qué concepto tiene el recibo 0042?",
+    "answer": "tóner",
+    "expect": {
+      "page": 1,
+      "region": [
+        60,
+        206,
+        698,
+        381
+      ],
+      "unit": "px",
+      "ocr": true
+    }
+  },
+  {
+    "id": "jpg-exif",
+    "file": "acta-girada.jpg",
+    "format": "image",
+    "question": "¿Qué serie tiene el portátil asignado?",
+    "answer": "FT-7781",
+    "expect": {
+      "page": 1,
+      "region": [
+        50,
+        147,
+        659,
+        322
+      ],
+      "unit": "px",
+      "ocr": true
+    }
+  },
+  {
+    "id": "tiff-p2",
+    "file": "inventario.tiff",
+    "format": "image",
+    "question": "¿Cuántos proyectores portátiles hay en bodega?",
+    "answer": "Proyectores portátiles: 3",
+    "expect": {
+      "page": 2,
+      "region": [
+        40,
+        107,
+        730,
+        241
+      ],
+      "unit": "px",
+      "ocr": true
+    }
+  },
+  {
+    "id": "docx-pago",
+    "file": "contrato.docx",
+    "format": "docx",
+    "question": "¿Cuál es el plazo de pago de las facturas?",
+    "answer": "15 días hábiles",
+    "expect": {
+      "page": 1,
+      "source": "body/3",
+      "unit": "pt"
+    }
+  },
+  {
+    "id": "docx-tabla",
+    "file": "contrato.docx",
+    "format": "docx",
+    "question": "¿Cuál es el valor mensual de la limpieza de vidrios en altura?",
+    "answer": "640.000 COP",
+    "expect": {
+      "page": 1,
+      "source": "body/5/tr[3]",
+      "unit": "pt"
+    }
+  },
+  {
+    "id": "docx-terminacion",
+    "file": "contrato.docx",
+    "format": "docx",
+    "question": "¿Qué plazo de preaviso hay para terminar el contrato?",
+    "answer": "30 días calendario",
+    "expect": {
+      "page": 2,
+      "source": "body/17",
+      "unit": "pt"
+    }
+  },
+  {
+    "id": "docx-imagen",
+    "file": "contrato.docx",
+    "format": "docx",
+    "question": "¿Qué dice el sello del área jurídica?",
+    "answer": "APROBADO 2026",
+    "expect": {
+      "page": 2,
+      "source": "body/18/img[1]",
+      "unit": "pt",
+      "ocr": true
+    }
+  },
+  {
+    "id": "xlsx-tabla",
+    "file": "costos.xlsx",
+    "format": "xlsx",
+    "question": "¿Cuánto costó la papelería en enero?",
+    "answer": "Papelería; Mes: enero; Valor: 84500",
+    "expect": {
+      "page": 1,
+      "range": "Costos!B5:D5",
+      "unit": "cell"
+    }
+  },
+  {
+    "id": "xlsx-total",
+    "file": "costos.xlsx",
+    "format": "xlsx",
+    "question": "¿Cuál es el total de la hoja de costos?",
+    "answer": "447500",
+    "expect": {
+      "page": 1,
+      "range": "Costos!C9:D9",
+      "unit": "cell",
+      "formula": "D9",
+      "cached": true
+    }
+  },
+  {
+    "id": "xlsx-sin-valor",
+    "file": "costos.xlsx",
+    "format": "xlsx",
+    "question": "¿Cuántas horas pendientes hay en total?",
+    "answer": "cálculo determinista: 42",
+    "expect": {
+      "page": 2,
+      "range": "'Horas pendientes'!A4:D4",
+      "unit": "cell",
+      "formula": "B4",
+      "cached": false,
+      "computed": 42
+    }
+  },
+  {
+    "id": "sin-evidencia",
+    "file": null,
+    "format": null,
+    "question": "¿Cuál es el número de póliza del seguro?",
+    "answer": null,
+    "expect": null
+  }
+]

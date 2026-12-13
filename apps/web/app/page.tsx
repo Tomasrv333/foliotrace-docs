@@ -14,16 +14,56 @@ type Doc = {
   updatedAt: string | null;
   versions: number;
   source: string;
-  latest: { version: string; label: string | null; state: string; job: string | null; jobState: string | null; error: string | null };
+  format: Format;
+  latest: { version: string; label: string | null; state: string; job: string | null; jobState: string | null; error: string | null; format: Format };
 };
+type Format = "pdf" | "docx" | "xlsx" | "image";
+/** Extensions the library offers (H2.2). The API decides what the instance enables. */
+const ACCEPT = ".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.tif,.tiff";
+const KNOWN_TYPES = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "image/png",
+  "image/jpeg",
+  "image/tiff",
+]);
+const badge: Record<Format, string> = { pdf: "PDF", docx: "DOCX", xlsx: "XLSX", image: "IMG" };
 type UploadSession = { upload: string; url: string; complete: string };
 type Uploaded = { document: string; version: string; label: string; job: string | null; reused: boolean };
 const working = (doc: Doc) => doc.latest.jobState === "pending" || doc.latest.jobState === "processing";
 const appPath = (url: string) => url.replace(/^\/api\/app/, "");
-type Citation = { workspace: string; document: string; version: string; fragment: string; page: number; region: number[] };
+type Formula = { formula: string; cached: boolean; computed?: number; mismatch?: boolean };
+type Citation = {
+  workspace: string;
+  document: string;
+  version: string;
+  fragment: string;
+  page: number;
+  region: number[];
+  unit?: "pt" | "px" | "cell";
+  source?: string;
+  sheet?: string;
+  range?: string;
+  cells?: string[][];
+  formulas?: Record<string, Formula>;
+  ocr?: boolean;
+  confidence?: number;
+};
 type Hit = { citation: Citation; text: string; title: string; label: string; similarity: number };
 type Results = { query: string; insufficient: boolean; results: Hit[]; parameters: { revision: number; topK: number } };
-type Resolved = { citation: Citation; text: string; title: string; label: string; file: string };
+type Resolved = {
+  citation: Citation;
+  text: string;
+  title: string;
+  label: string;
+  file: string;
+  format: Format;
+  view: string | null;
+  pageSize: number[];
+};
+/** Where the evidence is: a page, or a sheet and range. */
+const place = (c: Citation) => (c.unit === "cell" && c.range ? c.range : `p. ${c.page}`);
 
 export default function Library() {
   const { space, can } = useSession();
@@ -88,7 +128,7 @@ export default function Library() {
         body: {
           filename: file.name,
           size: file.size,
-          contentType: file.type === "application/pdf" ? file.type : undefined,
+          contentType: KNOWN_TYPES.has(file.type) ? file.type : undefined,
           document: into?.id,
         },
       });
@@ -156,15 +196,15 @@ export default function Library() {
         {can("documents.write") && (
           <button className="secondary upload" disabled={uploading} onClick={() => pick(null)}>
             <Upload />
-            Subir PDF
+            Subir archivo
           </button>
         )}
         <input
           ref={picker}
           type="file"
-          accept="application/pdf,.pdf"
+          accept={ACCEPT}
           hidden
-          aria-label={target ? `Nueva revisión de ${target.title}` : "Subir PDF"}
+          aria-label={target ? `Nueva revisión de ${target.title}` : "Subir archivo"}
           onChange={(e) => e.target.files?.[0] && send(e.target.files[0])}
         />
       </div>
@@ -213,13 +253,13 @@ export default function Library() {
                 <li key={hit.citation.fragment}>
                   <button
                     className="hit"
-                    aria-label={`[${i + 1}] ${hit.title} · ${hit.label} · p. ${hit.citation.page}`}
+                    aria-label={`[${i + 1}] ${hit.title} · ${hit.label} · ${place(hit.citation)}`}
                     onClick={(e) => setOpen({ hit, index: i + 1, trigger: e.currentTarget })}
                   >
                     <span className="ref">[{i + 1}]</span>
                     <span>
                       <b>
-                        {hit.title} · {hit.label} · p. {hit.citation.page}
+                        {hit.title} · {hit.label} · {place(hit.citation)}
                       </b>
                       <span className="quote">{hit.text}</span>
                     </span>
@@ -244,9 +284,9 @@ export default function Library() {
             rel="noopener"
           >
             <span className="name">
-              <span className="format" data-kind="PDF">
+              <span className="format" data-kind={badge[doc.format]}>
                 <File />
-                <span>PDF</span>
+                <span>{badge[doc.format]}</span>
               </span>
               <span>
                 {doc.title} <small>{doc.label}</small>
@@ -287,7 +327,8 @@ export default function Library() {
       ))}
       {docs && !docs.length && (
         <p role="status">
-          Este espacio todavía no tiene documentos.{can("documents.write") ? " Sube un PDF para empezar." : ""}
+          Este espacio todavía no tiene documentos.
+          {can("documents.write") ? " Sube un PDF, DOCX, XLSX o una imagen para empezar." : ""}
         </p>
       )}
       {open && (
@@ -319,9 +360,9 @@ function CitationDialog({ spaceId, hit, index, close }: { spaceId: string; hit: 
     return () => dialog.removeAttribute("open");
   }, [spaceId, c.fragment, c.document, c.version]);
   return (
-    <dialog ref={ref} onClose={close} aria-labelledby="citation-title">
+    <dialog ref={ref} onClose={close} aria-labelledby="citation-title" className={resolved?.format === "image" ? "wide" : undefined}>
       <div className="bar">
-        Cita [{index}] · {hit.label} · página {c.page}
+        Cita [{index}] · {hit.label} · {c.unit === "cell" ? c.range : `página ${c.page}`}
         <button aria-label="Cerrar vista" onClick={() => ref.current?.close()}>
           <X />
         </button>
@@ -330,18 +371,117 @@ function CitationDialog({ spaceId, hit, index, close }: { spaceId: string; hit: 
         <small>Biblioteca propia · {hit.label}</small>
         <h2 id="citation-title">{hit.title}</h2>
         {error && <p role="alert">{error}</p>}
-        {resolved && (
-          <>
-            <mark>{resolved.text}</mark>
-            <p className="accent">
-              [{index}] Página {c.page}
-            </p>
-            <a className="open-file" href={`${resolved.file}#page=${c.page}`} target="_blank" rel="noopener">
-              Abrir el PDF en la página {c.page} <ArrowUpRight />
-            </a>
-          </>
-        )}
+        {resolved && <Evidence resolved={resolved} index={index} />}
       </div>
     </dialog>
+  );
+}
+
+/** The cited evidence in the view of its format, with the region marked. */
+function Evidence({ resolved, index }: { resolved: Resolved; index: number }) {
+  const c = resolved.citation;
+  const ocr = c.ocr ? (
+    <p className="note">
+      Texto reconocido por OCR{c.confidence !== undefined ? ` · confianza ${Math.round(c.confidence)} %` : ""}
+    </p>
+  ) : null;
+  if (resolved.format === "xlsx" && c.cells) {
+    const [head, ...rows] = c.cells;
+    return (
+      <>
+        <p className="accent">
+          [{index}] {c.range}
+        </p>
+        <div className="cells">
+          <table aria-label={`Celdas citadas ${c.range}`}>
+            <thead>
+              <tr>
+                {head.map((h, i) => (
+                  <th key={i}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r}>
+                  {row.map((v, i) => (
+                    <td key={i}>
+                      <mark>{v}</mark>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {c.formulas && (
+          <ul className="formulas">
+            {Object.entries(c.formulas).map(([cell, f]) => (
+              <li key={cell}>
+                <b>{cell}</b> <code>{f.formula}</code> ·{" "}
+                {f.cached
+                  ? f.mismatch
+                    ? `el valor guardado no coincide con el cálculo (${f.computed})`
+                    : "valor guardado por Excel"
+                  : f.computed !== undefined
+                    ? `sin valor guardado; cálculo determinista: ${f.computed}`
+                    : "sin valor guardado"}
+              </li>
+            ))}
+          </ul>
+        )}
+        <a className="open-file" href={resolved.file}>
+          Descargar el libro original <ArrowUpRight />
+        </a>
+      </>
+    );
+  }
+  if (resolved.format === "image" && resolved.view) {
+    const [w, h] = resolved.pageSize;
+    const [x0, y0, x1, y1] = c.region;
+    return (
+      <>
+        <figure className="shot">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={resolved.view} alt={`Página ${c.page} de ${resolved.title}`} />
+          <span
+            className="region"
+            role="img"
+            aria-label={`Región citada [${index}]`}
+            style={{
+              left: `${(x0 / w) * 100}%`,
+              top: `${(y0 / h) * 100}%`,
+              width: `${((x1 - x0) / w) * 100}%`,
+              height: `${((y1 - y0) / h) * 100}%`,
+            }}
+          />
+        </figure>
+        <mark>{resolved.text}</mark>
+        <p className="accent">
+          [{index}] Página {c.page}
+        </p>
+        {ocr}
+      </>
+    );
+  }
+  const docx = resolved.format === "docx";
+  return (
+    <>
+      <mark>{resolved.text}</mark>
+      <p className="accent">
+        [{index}] Página {c.page}
+        {docx ? " de la vista fija" : ""}
+      </p>
+      {docx && c.source && <p className="note">Bloque de origen en el DOCX: {c.source}</p>}
+      {ocr}
+      <a
+        className="open-file"
+        href={`${docx && resolved.view ? resolved.view.replace(/\?.*$/, "") : resolved.file}#page=${c.page}`}
+        target="_blank"
+        rel="noopener"
+      >
+        {docx ? `Abrir la vista fija en la página ${c.page}` : `Abrir el PDF en la página ${c.page}`} <ArrowUpRight />
+      </a>
+    </>
   );
 }

@@ -34,6 +34,7 @@ jobs:
           done
           python -m pip install -r evals/requirements.txt
           python evals/corpus.py
+          python evals/formatos.py
           dotnet restore apps/api/Host --locked-mode
           dotnet restore apps/api/Tests --locked-mode
           dotnet build apps/api/Host --no-restore
@@ -44,8 +45,11 @@ jobs:
           docker compose run --rm -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests
           mkdir -p out
           docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.demo --evals /evals --out /out
+          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.matrix --evals /evals --out /out
+          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.diagrams --evals /evals --out /out
           node apps/api/e2e/h1.mjs
           node apps/api/e2e/h2.mjs
+          node apps/api/e2e/h22.mjs
       - working-directory: apps/web
         run: |
           npm ci
@@ -60,5 +64,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-h1-h2
+          name: h0.1-h1-h2-h2.2
           path: out/

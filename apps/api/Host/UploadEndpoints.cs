@@ -18,30 +18,31 @@ static partial class SpaceEndpoints
 
     static void MapUploads(RouteGroupBuilder s)
     {
-        s.MapPost("/uploads", (HttpContext http, Db db, IClock clock, UploadRequest body) =>
+        s.MapPost("/uploads", (HttpContext http, Db db, FolioOptions options, IClock clock, UploadRequest body) =>
         {
             var actor = http.Actor();
             return db.Space(actor.Space, async tx =>
             {
                 var (_, settings) = await ActiveSettings(tx);
                 var max = Uploads.MaxBytes(Parameters.Number(settings["limits.uploadMb"]!));
-                if (Uploads.Validate(body.Filename, body.Size, body.ContentType, max) is { } error)
-                    return Invalid(error, new { maxBytes = max });
+                if (Uploads.Validate(body.Filename, body.Size, body.ContentType, max, options.Formats) is { } error)
+                    return Invalid(error, new { maxBytes = max, formats = options.Formats.Order() });
                 if (body.Document is { } doc &&
                     await tx.Row("SELECT 1 FROM document WHERE id=@d", r => r.GetInt32(0), ("d", doc)) == 0)
                     return NotFound();
                 var id = Guid.NewGuid();
                 var expires = clock.UtcNow + Uploads.Lifetime;
                 var title = Uploads.Title(body.Filename!, body.Title);
+                var format = Uploads.Known[Uploads.Extension(body.Filename!.Trim())];
                 await tx.Exec(
-                    "INSERT INTO upload_session(space,id,created_by,doc,title,filename,content_type,declared_size,max_size,expires_at) " +
-                    "VALUES (@s,@i,@a,@d,@t,@f,@c,@z,@m,@x)",
+                    "INSERT INTO upload_session(space,id,created_by,doc,title,filename,content_type,format,declared_size,max_size,expires_at) " +
+                    "VALUES (@s,@i,@a,@d,@t,@f,@c,@k,@z,@m,@x)",
                     ("s", actor.Space), ("i", id), ("a", actor.Account), ("d", body.Document), ("t", title),
-                    ("f", body.Filename!.Trim()), ("c", Uploads.PdfType), ("z", body.Size!.Value), ("m", max), ("x", expires));
+                    ("f", body.Filename!.Trim()), ("c", format.ContentType), ("k", format.Kind), ("z", body.Size!.Value), ("m", max), ("x", expires));
                 var path = $"/api/app/spaces/{actor.Space}/uploads/{id}";
                 return Results.Json(new
                 {
-                    upload = id, method = "PUT", url = path + "/content", headers = new { contentType = Uploads.PdfType },
+                    upload = id, method = "PUT", url = path + "/content", headers = new { contentType = format.ContentType }, format = format.Kind,
                     complete = path + "/complete", maxBytes = max, expiresAt = expires,
                 }, statusCode: 201);
             });
@@ -53,8 +54,8 @@ static partial class SpaceEndpoints
         {
             var actor = http.Actor();
             var session = await db.Space(actor.Space, tx => tx.Row(
-                "SELECT state, declared_size, expires_at FROM upload_session WHERE id=@u AND created_by=@a",
-                r => (State: r.GetString(0), Size: r.GetInt64(1), Expires: r.Time(2)), ("u", upload), ("a", actor.Account)));
+                "SELECT state, declared_size, expires_at, filename FROM upload_session WHERE id=@u AND created_by=@a",
+                r => (State: r.GetString(0), Size: r.GetInt64(1), Expires: r.Time(2), Filename: r.GetString(3)), ("u", upload), ("a", actor.Account)));
             if (session.State is null) return NotFound();
             if (session.State != "open") return Conflict("upload_closed");
             if (session.Expires <= clock.UtcNow) return Results.Json(new { error = "upload_expired" }, statusCode: 410);
@@ -90,7 +91,7 @@ static partial class SpaceEndpoints
                     }
                 }
                 if (received != session.Size) return Invalid("size_mismatch", new { declared = session.Size, received });
-                if (!Uploads.LooksLikePdf(head.AsSpan(0, headLength))) return Invalid("invalid_format");
+                if (!Uploads.LooksLike(Uploads.Extension(session.Filename), head.AsSpan(0, headLength))) return Invalid("invalid_format");
                 sha = Convert.ToHexStringLower(hash.GetHashAndReset());
                 File.Move(part, target, overwrite: true);
             }
@@ -158,7 +159,7 @@ static partial class SpaceEndpoints
             var active = await tx.Row("SELECT coalesce(active_version::text,'') FROM document WHERE id=@d", r => r.GetString(0), ("d", document));
             if (active is null) return NotFound();
             return Results.Ok(await tx.Rows(
-                "SELECT v.id, v.label, v.state, v.sha256, v.size, v.filename, v.created_at, a.email, j.id, j.state, j.last_error " +
+                "SELECT v.id, v.label, v.state, v.sha256, v.size, v.filename, v.created_at, a.email, j.id, j.state, j.last_error, v.format, v.pages " +
                 "FROM document_version v LEFT JOIN account a ON a.id=v.created_by " +
                 "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job x WHERE x.space=v.space AND x.doc=v.doc AND x.version=v.id " +
                 "ORDER BY x.created_at DESC LIMIT 1) j ON true WHERE v.doc=@d ORDER BY v.created_at DESC, v.id",
@@ -168,6 +169,7 @@ static partial class SpaceEndpoints
                     size = r.IsDBNull(4) ? (long?)null : r.GetInt64(4), filename = r.StringOrNull(5), createdAt = r.Time(6),
                     createdBy = r.StringOrNull(7), active = r.GetGuid(0).ToString() == active,
                     job = r.GuidOrNull(8), jobState = r.StringOrNull(9), error = r.StringOrNull(10),
+                    format = r.GetString(11), pages = r.IsDBNull(12) ? (int?)null : r.GetInt32(12),
                 },
                 ("d", document)));
         })).Require(Permission.DocumentsRead);
@@ -194,7 +196,7 @@ static partial class SpaceEndpoints
             var head = new byte[1024];
             var n = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false);
             file.Position = 0;
-            if (file.Length != u.Size || !Uploads.LooksLikePdf(head.AsSpan(0, n))
+            if (file.Length != u.Size || !Uploads.LooksLike(Uploads.Extension(u.Filename), head.AsSpan(0, n))
                 || Convert.ToHexStringLower(await SHA256.HashDataAsync(file)) != u.Sha)
                 return Conflict("upload_changed");
         }
@@ -229,12 +231,13 @@ static partial class SpaceEndpoints
         {
             var count = await tx.Row("SELECT count(*)::int FROM document_version WHERE doc=@d", r => r.GetInt32(0), ("d", doc));
             label = Uploads.Label(count);
-            var key = Uploads.ObjectKey(actor.Space, doc, version);
+            var extension = Uploads.Extension(u.Filename);
+            var key = Uploads.ObjectKey(actor.Space, doc, version, extension);
             await tx.Exec(
-                "INSERT INTO document_version(space,doc,id,sha256,object_key,provider,label,state,created_by,filename,content_type,size,upload) " +
-                "VALUES (@s,@d,@v,@h,@k,'local-volume',@l,'pending',@a,@f,@c,@z,@u)",
+                "INSERT INTO document_version(space,doc,id,sha256,object_key,provider,label,state,created_by,filename,content_type,size,upload,format) " +
+                "VALUES (@s,@d,@v,@h,@k,'local-volume',@l,'pending',@a,@f,@c,@z,@u,@m)",
                 ("s", actor.Space), ("d", doc), ("v", version), ("h", u.Sha), ("k", key), ("l", label), ("a", actor.Account),
-                ("f", u.Filename), ("c", u.ContentType), ("z", u.Size), ("u", upload));
+                ("f", u.Filename), ("c", u.ContentType), ("z", u.Size), ("u", upload), ("m", Uploads.Known[extension].Kind));
             job = Guid.NewGuid();
             await tx.Exec("INSERT INTO ingestion_job(space,id,doc,version,requested_by) VALUES (@s,@j,@d,@v,@a)",
                 ("s", actor.Space), ("j", job), ("d", doc), ("v", version), ("a", actor.Account));

@@ -1,12 +1,159 @@
 {
-  "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "type":"object","additionalProperties":false,
-  "required":["workspace","document","version","fragment","page","region"],
-  "properties":{
-    "workspace":{"$ref":"#/$defs/id"},"document":{"$ref":"#/$defs/id"},
-    "version":{"$ref":"#/$defs/id"},"fragment":{"$ref":"#/$defs/id"},
-    "page":{"type":"integer","minimum":1},
-    "region":{"description":"PDF points after rotation, top-left origin, x0 y0 x1 y1","type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0}}
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "description": "Citation v2 (H2.2). page is the PDF page, the page of the fixed DOCX rendition, the image page (TIFF frame) or the sheet (from 1). region is x0 y0 x1 y1 in unit: pt = PDF points after rotation, top-left origin (PDF and DOCX rendition, the default); px = pixels of the upright image view; cell = first column, first row, last column, last row, from 1.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "workspace",
+  "document",
+  "version",
+  "fragment",
+  "page",
+  "region"
+ ],
+ "properties": {
+  "workspace": {
+   "$ref": "#/$defs/id"
   },
-  "$defs":{"id":{"type":"string","format":"uuid"}}
+  "document": {
+   "$ref": "#/$defs/id"
+  },
+  "version": {
+   "$ref": "#/$defs/id"
+  },
+  "fragment": {
+   "$ref": "#/$defs/id"
+  },
+  "page": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "region": {
+   "description": "x0 y0 x1 y1 in unit (pt when unit is absent)",
+   "type": "array",
+   "minItems": 4,
+   "maxItems": 4,
+   "items": {
+    "type": "number",
+    "minimum": 0
+   }
+  },
+  "unit": {
+   "enum": [
+    "pt",
+    "px",
+    "cell"
+   ]
+  },
+  "kind": {
+   "description": "DOCX block kind",
+   "enum": [
+    "heading",
+    "paragraph",
+    "table-row",
+    "image"
+   ]
+  },
+  "source": {
+   "description": "DOCX source block in body order, e.g. body/12 or body/5/tr[3] or body/18/img[1]",
+   "type": "string",
+   "maxLength": 100
+  },
+  "sheet": {
+   "type": "string",
+   "maxLength": 100
+  },
+  "range": {
+   "description": "Sheet and A1 range, e.g. Costos!B5:D5",
+   "type": "string",
+   "maxLength": 140
+  },
+  "table": {
+   "type": "string",
+   "maxLength": 255
+  },
+  "cells": {
+   "description": "Displayed values of the range, header row first when there is one",
+   "type": "array",
+   "items": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "formulas": {
+   "description": "Formulas in the range by cell: saved result or not, and a deterministic result when supported",
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "required": [
+     "formula",
+     "cached"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "formula": {
+      "type": "string"
+     },
+     "cached": {
+      "type": "boolean"
+     },
+     "computed": {
+      "type": "number"
+     },
+     "mismatch": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "ocr": {
+   "description": "Text recognized by OCR",
+   "type": "boolean"
+  },
+  "confidence": {
+   "description": "Mean OCR word confidence, 0-100",
+   "type": "number",
+   "minimum": 0,
+   "maximum": 100
+  },
+  "continues": {
+   "description": "Further pages of a DOCX block that crosses a page break",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "page",
+     "region"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "page": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "region": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    }
+   }
+  },
+  "approximate": {
+   "description": "The block was not fully located in the rendition; region is a fallback",
+   "type": "boolean"
+  }
+ },
+ "$defs": {
+  "id": {
+   "type": "string",
+   "format": "uuid"
+  }
+ }
 }

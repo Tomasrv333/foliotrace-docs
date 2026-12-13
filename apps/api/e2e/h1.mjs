@@ -110,6 +110,7 @@ const endpoints = [
   ["GET", "/search?q=plazo%20gastos", "documents.read", undefined, "/search"],
   ["GET", `/citations/${sample.fragment}?document=${doc}&version=${sample.version}`, "documents.read", undefined, "/citations/{fragment}"],
   ["GET", `/documents/${doc}/versions/${sample.version}/file`, "documents.read", undefined, "/documents/{document}/versions/{version}/file"],
+  ["GET", `/documents/${doc}/versions/${sample.version}/view`, "documents.read", undefined, "/documents/{document}/versions/{version}/view"],
   ["GET", `/documents/${doc}/versions`, "documents.read", undefined, "/documents/{document}/versions"],
   ["POST", "/uploads", "documents.write", { filename: "notas.txt", size: 10 }],
   ["PUT", `/uploads/${randomUUID()}/content`, "documents.write", {}, "/uploads/{upload}/content"],

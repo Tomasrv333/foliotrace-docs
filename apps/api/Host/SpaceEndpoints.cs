@@ -307,9 +307,9 @@ static partial class SpaceEndpoints
         s.MapGet("/documents", (HttpContext http, Db db) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT d.id, d.title, d.active_version, av.label, av.created_at, " +
             "(SELECT count(*)::int FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected'), " +
-            "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error " +
+            "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error, coalesce(av.format, lv.format), lv.format " +
             "FROM document d LEFT JOIN document_version av ON av.space=d.space AND av.doc=d.id AND av.id=d.active_version " +
-            "LEFT JOIN LATERAL (SELECT id, label, state, created_at FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
+            "LEFT JOIN LATERAL (SELECT id, label, state, created_at, format FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
             "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
             "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
             "ORDER BY j.created_at DESC LIMIT 1) lj ON true WHERE lv.id IS NOT NULL ORDER BY d.title, d.id",
@@ -317,10 +317,11 @@ static partial class SpaceEndpoints
             {
                 id = r.GetGuid(0), title = r.GetString(1), activeVersion = r.GuidOrNull(2), label = r.StringOrNull(3),
                 updatedAt = r.TimeOrNull(4) ?? r.TimeOrNull(9), versions = r.GetInt32(5), source = "Biblioteca propia",
+                format = r.GetString(13),
                 latest = new
                 {
                     version = r.GetGuid(6), label = r.StringOrNull(7), state = r.GetString(8),
-                    job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12),
+                    job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12), format = r.GetString(14),
                 },
             }))))
             .Require(Permission.DocumentsRead);
@@ -362,15 +363,19 @@ static partial class SpaceEndpoints
             db.Space(http.Actor().Space, async tx =>
             {
                 var row = await tx.Row(
-                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label FROM fragment f " +
+                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, v.format FROM fragment f " +
                     "JOIN document d ON d.space=f.space AND d.id=f.doc JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
                     "WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f",
                     r => new
                     {
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
                         pageSize = JsonNode.Parse(r.GetString(5))!["pageSize"], text = r.GetString(6), title = r.GetString(7),
-                        label = r.StringOrNull(8),
+                        label = r.StringOrNull(8), format = r.GetString(9),
                         file = $"/api/app/spaces/{r.GetGuid(0)}/documents/{r.GetGuid(1)}/versions/{r.GetGuid(2)}/file",
+                        // What a person opens to see the region: the PDF, the DOCX rendition or the image page.
+                        // A sheet has no view; its cells travel in the citation.
+                        view = r.GetString(9) == "xlsx" ? null
+                            : $"/api/app/spaces/{r.GetGuid(0)}/documents/{r.GetGuid(1)}/versions/{r.GetGuid(2)}/view?page={r.GetInt32(4)}",
                     },
                     ("s", http.Actor().Space), ("d", document), ("v", version), ("f", fragment));
                 return row is null ? NotFound() : Results.Ok(row);
@@ -380,24 +385,93 @@ static partial class SpaceEndpoints
             (HttpContext http, Db db, FolioOptions options, Guid document, Guid version) =>
             db.Space(http.Actor().Space, async tx =>
             {
-                var row = await tx.Row("SELECT object_key, sha256 FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
-                    r => (Key: r.GetString(0), Sha: r.GetString(1)), ("s", http.Actor().Space), ("d", document), ("v", version));
+                var row = await tx.Row(
+                    "SELECT object_key, sha256, format, content_type, filename FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
+                    r => (Key: r.GetString(0), Sha: r.GetString(1), Format: r.GetString(2), Type: r.StringOrNull(3), Name: r.StringOrNull(4)),
+                    ("s", http.Actor().Space), ("d", document), ("v", version));
                 if (row.Key is null) return NotFound();
-                var path = Path.GetFullPath(Path.Combine(options.Objects, row.Key));
-                if (!path.StartsWith(options.Objects + Path.DirectorySeparatorChar) || !File.Exists(path)) return NotFound();
-                http.Response.Headers.CacheControl = "private, no-store";
-                http.Response.Headers.XContentTypeOptions = "nosniff";
-                http.Response.Headers.ContentSecurityPolicy = "sandbox";
-                http.Response.Headers.ETag = $"\"{row.Sha}\"";
-                return Results.File(path, "application/pdf", enableRangeProcessing: true);
+                if (Served(options, row.Key) is not { } path) return NotFound();
+                Private(http, row.Sha);
+                // Only PDF opens inline. Office files and images are downloaded; their view is /view.
+                if (row.Format == "pdf") return Results.File(path, Uploads.PdfType, enableRangeProcessing: true);
+                return Results.File(path, row.Type ?? "application/octet-stream", DownloadName(row.Name, row.Key), enableRangeProcessing: true);
+            })).Require(Permission.DocumentsRead);
+
+        // The fixed view a citation opens: the original PDF, the stored DOCX rendition (never
+        // re-rendered) or one upright PNG per image page. Spreadsheets have none.
+        s.MapGet("/documents/{document:guid}/versions/{version:guid}/view",
+            (HttpContext http, Db db, FolioOptions options, Guid document, Guid version, int? page) =>
+            db.Space(http.Actor().Space, async tx =>
+            {
+                var row = await tx.Row(
+                    "SELECT object_key, sha256, format, view_key, view_sha256, coalesce(pages,0) FROM document_version " +
+                    "WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
+                    r => (Key: r.GetString(0), Sha: r.GetString(1), Format: r.GetString(2), View: r.StringOrNull(3),
+                          ViewSha: r.StringOrNull(4), Pages: r.GetInt32(5)),
+                    ("s", http.Actor().Space), ("d", document), ("v", version));
+                if (row.Key is null) return NotFound();
+                switch (row.Format)
+                {
+                    case "pdf" when Served(options, row.Key) is { } pdf:
+                        Private(http, row.Sha);
+                        return Results.File(pdf, Uploads.PdfType, enableRangeProcessing: true);
+                    case "docx" when row.View is not null && Served(options, row.View) is { } rendition:
+                        Private(http, row.ViewSha!);
+                        return Results.File(rendition, Uploads.PdfType, enableRangeProcessing: true);
+                    case "image" when row.View is not null:
+                        var n = page ?? 1;
+                        if (n < 1 || n > row.Pages) return NotFound();
+                        if (Served(options, $"{row.View}{n}.png") is not { } png) return NotFound();
+                        Private(http, $"{row.ViewSha}-{n}");
+                        return Results.File(png, "image/png");
+                    default:
+                        return NotFound();
+                }
             })).Require(Permission.DocumentsRead);
     }
 
+    /// <summary>Full path of a stored object if it is inside the objects folder and exists.</summary>
+    static string? Served(FolioOptions options, string key)
+    {
+        var path = Path.GetFullPath(Path.Combine(options.Objects, key));
+        return path.StartsWith(options.Objects + Path.DirectorySeparatorChar) && File.Exists(path) ? path : null;
+    }
+
+    static void Private(HttpContext http, string etag)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers.ContentSecurityPolicy = "sandbox";
+        http.Response.Headers.ETag = $"\"{etag}\"";
+    }
+
+    /// <summary>Download name from the uploaded name, limited to safe characters; the key's extension otherwise.</summary>
+    static string DownloadName(string? filename, string key)
+    {
+        var extension = Path.GetExtension(key);
+        var name = new string((filename ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.').ToArray()).Trim();
+        return name.Length is > 0 and <= 120 && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name : "documento" + extension;
+    }
+
+    /// <summary>
+    /// Citation contract (contracts/citation.json): space, document, version, fragment, page and
+    /// region, plus the anchors a format adds (unit, source block, sheet and range, OCR).
+    /// </summary>
     static object Citation(Guid space, Guid doc, Guid version, Guid fragment, int page, string location)
     {
-        var region = JsonNode.Parse(location)!["region"]!.AsArray().Select(n => n!.GetValue<double>()).ToArray();
-        return new { workspace = space, document = doc, version, fragment, page, region };
+        var loc = JsonNode.Parse(location)!.AsObject();
+        var region = loc["region"]!.AsArray().Select(n => n!.GetValue<double>()).ToArray();
+        var citation = new JsonObject
+        {
+            ["workspace"] = space.ToString(), ["document"] = doc.ToString(), ["version"] = version.ToString(),
+            ["fragment"] = fragment.ToString(), ["page"] = page, ["region"] = new JsonArray([.. region.Select(v => (JsonNode)v)]),
+        };
+        foreach (var key in CitationAnchors)
+            if (loc[key] is { } value) citation[key] = value.DeepClone();
+        return citation;
     }
+
+    static readonly string[] CitationAnchors = ["unit", "source", "kind", "sheet", "range", "cells", "formulas", "table", "ocr", "confidence", "continues", "approximate"];
 }
 
 record RoleRequest(string? Role);
