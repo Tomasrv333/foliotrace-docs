@@ -7,8 +7,6 @@ import { SessionContext, SPACE_KEY, type Me } from "./session";
 import {
   Building2,
   ChevronRight,
-  FileText,
-  ArrowUpRight,
   Library,
   Folder,
   Activity,
@@ -18,7 +16,6 @@ import {
   MessagesSquare,
   X,
   Menu,
-  ArrowUp,
   Users,
   ScrollText,
   LogOut,
@@ -38,7 +35,7 @@ const routes = [
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
 
-import Preview from "./preview";
+import Assistant from "./chat";
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   if (publicRoutes.includes(path)) return <div className="gate">{children}</div>;
@@ -51,7 +48,6 @@ function Workspace({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [spaceId, choose] = useState("");
   const [panel, set] = useState("");
-  const [citation, show] = useState(false);
   useEffect(() => {
     api<Me>("/me")
       .then((data) => {
@@ -108,7 +104,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
     <div
       className="shell"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && panel && !citation) close();
+        if (e.key === "Escape" && panel && !document.querySelector("dialog[open]")) close();
       }}
     >
       <header inert={!!panel}>
@@ -220,46 +216,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
           <b>Asistente</b>
           <Close hide={close} />
         </div>
-        <div className="thread">
-          <small>
-            <Library /> Toda la biblioteca
-          </small>
-          <blockquote>¿Cuántos días tengo para registrar un gasto?</blockquote>
-          <strong>
-            <Logo />
-            FolioTrace
-          </strong>
-          <p>
-            Tienes <b>15 días</b> desde la fecha de compra para registrar el
-            gasto.{" "}
-            <button className="accent" onClick={() => show(true)}>
-              [1]
-            </button>
-          </p>
-          <button className="cite" onClick={() => show(true)}>
-            <span>
-              <FileText />
-              Política de gastos
-              <ArrowUpRight />
-            </span>
-            <small>Versión 2 · Página 1</small>
-          </button>
-          <details>
-            <summary>¿Qué cambió en esta versión?</summary>
-            <p>
-              El plazo pasó de 10 a 15 días. La revisión anterior sigue en la
-              biblioteca como v1.
-            </p>
-          </details>
-        </div>
-        <div className="composer">
-          <div>
-            Pregunta a tus documentos…
-            <ArrowUp />
-          </div>
-          Conversación de ejemplo
-        </div>
-        {citation && <Preview id={0} close={() => show(false)} />}
+        <Assistant />
       </section>
     </div>
     </SessionContext.Provider>

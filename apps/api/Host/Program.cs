@@ -38,6 +38,17 @@ if (!string.IsNullOrEmpty(embedUrl) && !string.IsNullOrEmpty(embedModel))
     Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(model.MinSimilarity));
 }
 else builder.Services.AddSingleton<IEmbedder>(new LexicalHashEmbedder());
+// H4: a generation model behind the same port (llama.cpp locally or a hosted OpenAI-compatible
+// endpoint). Without one the chat answers with the retrieved fragments (extractive).
+var generateUrl = config["Folio:Generator:Url"];
+var generateModel = config["Folio:Generator:Model"];
+builder.Services.AddSingleton(new GeneratorSlot(string.IsNullOrEmpty(generateUrl) || string.IsNullOrEmpty(generateModel) ? null
+    : new HttpGenerator(new HttpClient
+    {
+        BaseAddress = new Uri(generateUrl.TrimEnd('/') + "/"),
+        Timeout = TimeSpan.FromSeconds(config.GetValue("Folio:Generator:TimeoutSeconds", 180)),
+    }, generateModel, config["Folio:Generator:ApiKey"])));
+builder.Services.AddSingleton<ChatRunner>();
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connection));
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<Sessions>();

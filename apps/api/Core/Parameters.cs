@@ -32,11 +32,16 @@ public static class Parameters
         new("agent.mode.suggestMetadata", "Sugerir nombre, etiquetas o carpeta", "Modo del agente para esta acción.",
             ParameterKind.Choice, "suggest", Choices: ["disabled", "suggest"]),
         new("agent.mode.writeMetadata", "Escribir metadatos", "Modo del agente para esta acción.",
-            ParameterKind.Choice, "confirm", Choices: ["disabled", "suggest", "confirm"]),
+            ParameterKind.Choice, "confirm", Choices: Modes),
         new("agent.mode.moveDocument", "Mover un documento", "Modo del agente para esta acción.",
             ParameterKind.Choice, "confirm", Choices: ["disabled", "suggest", "confirm"]),
         new("agent.mode.uploadFile", "Cargar un archivo elegido", "Modo del agente para esta acción.",
             ParameterKind.Choice, "execute", Choices: Modes),
+        // H4
+        new("agent.answerMode", "Respuesta del chat", "generate redacta con el modelo y verifica cada cita; extractive responde con los fragmentos encontrados.",
+            ParameterKind.Choice, "generate", Choices: ["generate", "extractive"]),
+        new("agent.proposalMinutes", "Vigencia de una propuesta", "Minutos para confirmar una acción propuesta por el agente.",
+            ParameterKind.Integer, 15, 1, 1440),
     ];
 
     static readonly Dictionary<string, JsonNode> Calibrated = [];

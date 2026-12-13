@@ -82,21 +82,25 @@ jobs:
         run: node evals/viewer.mjs out
       # H3: the real embedding model (pinned GGUF from Docker Hub, cached), the retrieval benchmark
       # on the held-out set with the frozen thresholds and the API exit checks.
+      # H4: the generation model (same cache), the chat exit checks and the generation benchmark.
       - uses: actions/cache@v4
         with:
           path: var/models
           key: models-${{ hashFiles('infra/embed/models.json') }}
-      - name: H3
+      - name: H3 and H4
         env:
           FOLIO_EMBED_URL: http://embed:8080
           FOLIO_EMBED_MODEL: embeddinggemma-300m-q8_0
           Folio__Embedder__Url: http://127.0.0.1:8090
           Folio__Embedder__Model: embeddinggemma-300m-q8_0
+          Folio__Generator__Url: http://127.0.0.1:8091
+          Folio__Generator__Model: qwen3-1.7b-q4_k_m
         run: |
           python evals/h3/corpus.py
           python infra/embed/pull.py
+          python infra/embed/pull.py --generator
           export FOLIO_WORKER_USER=$(id -u):$(id -g)
-          docker compose --profile embed up -d --wait --build
+          docker compose --profile embed --profile llm up -d --wait --build
           pkill -f "apps/api/Host" || true
           sleep 2
           dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080 &
@@ -105,8 +109,10 @@ jobs:
             --split reserva --thresholds /evals/h3/umbrales.json --lexical-double \
             --embedder embeddinggemma-300m-q8_0=http://embed:8080 --expect /evals/runs/h3-reserva.json
           node apps/api/e2e/h3.mjs
+          node apps/api/e2e/h4.mjs
+          node evals/h4/bench.mjs --split reserva --expect evals/runs/h4-reserva.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-h1-h2-h3
+          name: h0.1-h1-h2-h3-h4
           path: out/

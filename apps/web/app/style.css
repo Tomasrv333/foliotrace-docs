@@ -404,29 +404,198 @@ summary {
   color: var(--accent);
   font-weight: 520;
 }
-.composer {
-  margin-top: auto;
-  text-align: center;
-  padding: 18px;
+/* H4 · assistant panel */
+.chat-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  color: var(--soft);
+}
+.scope select {
+  position: static;
+  opacity: 1;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 8px;
+  color: var(--ink);
+  background: white;
+}
+.ghost {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  flex: none;
+}
+.ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+.thread {
+  flex: 1;
+  overflow: auto;
+}
+.thread .empty {
+  color: var(--soft);
+}
+.question {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  margin: 22px 0 14px;
+}
+.question blockquote {
+  margin: 0 0 0 10%;
+}
+.answer > p {
+  white-space: pre-line;
+}
+.answer .insufficient {
+  color: var(--soft);
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+}
+.scope-label,
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   color: var(--soft);
 }
-.composer div {
-  padding: 14px;
-  text-align: left;
+.scope-label svg,
+.attachment svg {
+  width: 14px;
+  height: 14px;
+}
+.attachment button {
+  display: inline-grid;
+  place-items: center;
+}
+.cites {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 12px;
+  display: grid;
+  gap: 6px;
+}
+.cite small {
+  display: block;
+  color: var(--soft);
+  font-size: 12px;
+}
+.action {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.action.denied {
+  border-color: #e9c9bd;
+  background: #fdf7f4;
+}
+.action-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.action-head svg {
+  width: 15px;
+  height: 15px;
+}
+.action-head small {
+  margin-left: auto;
+  color: var(--soft);
+}
+.action .note {
+  color: var(--soft);
+}
+.action-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.action-buttons button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid #d9d8d4;
+}
+.action-buttons .primary {
+  border-color: var(--ink);
+}
+.composer {
+  margin-top: auto;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.composer > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  margin-bottom: 10px;
-  font-size: 14px;
+  background: white;
 }
-.composer svg {
-  display: block;
-  margin: 24px 0 0 auto;
-  background: var(--hover);
-  padding: 6px;
-  width: 30px;
-  height: 30px;
+.composer > div:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  resize: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+  background: none;
+}
+.composer .primary {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
   border-radius: 50%;
+}
+.composer .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composer .check input {
+  width: auto;
+}
+.composer .error {
+  margin: 0;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--soft);
 }
 dialog {
   width: min(500px, 92vw);

@@ -113,26 +113,8 @@ static partial class SpaceEndpoints
             return Results.Ok(new { upload, received, sha256 = sha });
         }).Require(Permission.DocumentsWrite);
 
-        s.MapPost("/uploads/{upload:guid}/complete", async (HttpContext http, Db db, FolioOptions options, IClock clock, Guid upload) =>
-        {
-            var actor = http.Actor();
-            var staged = Incoming(options, actor.Space, upload);
-            string? moved = null;
-            IResult result;
-            try
-            {
-                result = await db.Space(actor.Space, tx => Complete(tx, actor, upload, staged, options, clock, path => moved = path));
-            }
-            catch
-            {
-                // Compensation: the transaction did not commit, so the object goes back to quarantine.
-                if (moved is not null && File.Exists(moved)) File.Move(moved, staged, overwrite: true);
-                throw;
-            }
-            if (moved is null && File.Exists(staged) && result is IStatusCodeHttpResult { StatusCode: Uploaded })
-                File.Delete(staged); // reused version: the duplicate bytes are not kept
-            return result;
-        }).Require(Permission.DocumentsWrite);
+        s.MapPost("/uploads/{upload:guid}/complete", (HttpContext http, Db db, FolioOptions options, IClock clock, Guid upload) =>
+            CompleteUpload(db, http.Actor(), upload, options, clock)).Require(Permission.DocumentsWrite);
 
         s.MapGet("/jobs/{job:guid}", (HttpContext http, Db db, Guid job) => db.Space(http.Actor().Space, async tx =>
         {
@@ -179,6 +161,27 @@ static partial class SpaceEndpoints
                 },
                 ("d", document)));
         })).Require(Permission.DocumentsRead);
+    }
+
+    /// <summary>Completes an upload (also from the chat, H4) and compensates the object move on failure.</summary>
+    internal static async Task<IResult> CompleteUpload(Db db, Actor actor, Guid upload, FolioOptions options, IClock clock)
+    {
+        var staged = Incoming(options, actor.Space, upload);
+        string? moved = null;
+        IResult result;
+        try
+        {
+            result = await db.Space(actor.Space, tx => Complete(tx, actor, upload, staged, options, clock, path => moved = path));
+        }
+        catch
+        {
+            // Compensation: the transaction did not commit, so the object goes back to quarantine.
+            if (moved is not null && File.Exists(moved)) File.Move(moved, staged, overwrite: true);
+            throw;
+        }
+        if (moved is null && File.Exists(staged) && result is IStatusCodeHttpResult { StatusCode: Uploaded })
+            File.Delete(staged); // reused version: the duplicate bytes are not kept
+        return result;
     }
 
     static async Task<IResult> Complete(Tx tx, Actor actor, Guid upload, string staged, FolioOptions options, IClock clock, Action<string> onMoved)

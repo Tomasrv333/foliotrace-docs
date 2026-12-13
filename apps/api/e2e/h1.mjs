@@ -89,7 +89,7 @@ const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
     "sources.read", "sources.manage"],
-  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import"],
+  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import", "agent.actions.confirm"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
 };
 const doc = `${sample.document}`;
@@ -127,6 +127,16 @@ const endpoints = [
   ["GET", `/sources/${randomUUID()}/items`, "sources.import", undefined, "/sources/{connection}/items"],
   ["POST", `/sources/${randomUUID()}/picker`, "sources.import", undefined, "/sources/{connection}/picker"],
   ["POST", `/sources/${randomUUID()}/imports`, "sources.import", { request: randomUUID(), item: "x" }, "/sources/{connection}/imports"],
+  // H4 chat and agent actions
+  ["GET", "/conversations", "documents.read"],
+  ["POST", "/conversations", "documents.read", { title: "x".repeat(200) }],
+  ["GET", `/conversations/${randomUUID()}`, "documents.read", undefined, "/conversations/{conversation}"],
+  ["POST", `/conversations/${randomUUID()}/messages`, "documents.read", { text: "hola" }, "/conversations/{conversation}/messages"],
+  ["GET", `/conversations/${randomUUID()}/messages/${randomUUID()}/events`, "documents.read", undefined, "/conversations/{conversation}/messages/{message}/events"],
+  ["GET", `/chat/citations/${randomUUID()}`, "documents.read", undefined, "/chat/citations/{citation}"],
+  ["GET", "/agent/policy", "documents.read"],
+  ["POST", `/actions/${randomUUID()}/confirm`, "agent.actions.confirm", undefined, "/actions/{proposal}/confirm"],
+  ["POST", `/actions/${randomUUID()}/reject`, "documents.read", undefined, "/actions/{proposal}/reject"],
 ];
 
 await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {
