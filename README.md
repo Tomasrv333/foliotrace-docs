@@ -202,6 +202,12 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Carpetas y actividad (U1)
+
+Carpetas muestra el árbol del espacio con el número de documentos de cada carpeta y sus subcarpetas, «Sin carpeta» y «Todos los documentos». Propietarios y editores (`documents.move`) seleccionan documentos y los mueven a otra carpeta activa o fuera de toda carpeta; propietarios y administradores (`catalogs.write`) crean carpetas y subcarpetas allí mismo, hasta 6 niveles, o en Catálogos eligiendo la carpeta superior. Mover no cambia versiones ni citas y queda en Auditoría. Actividad lista las importaciones del espacio (cargas y fuentes) con su estado, intentos, el error legible y, para quien puede subir, el botón de reintento. API: `GET /folders`, `POST /documents/move`, `GET /jobs` y `GET /documents?folder=<clave>&deep=true` o `folder=_none`.
+
+Validación, con los mismos servicios que H2.1: `node apps/api/e2e/u1.mjs` (escribe out/u1.json). Ver docs/adr/010-carpetas-actividad-u1.md.
+
 ## Ensayo H0.1
 
 Con la base migrada, desde la raíz:

@@ -675,3 +675,46 @@ public class ServiceAccessTests
         Assert.Equal("range", Parameters.Validate(new JsonObject { ["retention.chatDays"] = -1 }).Errors.Single().Code);
     }
 }
+
+public class FolderTests
+{
+    // legal > contratos > 2026 ; finanzas (root)
+    static Dictionary<string, string?> Tree() => new()
+    {
+        ["legal"] = null, ["contratos"] = "legal", ["2026"] = "contratos", ["finanzas"] = null,
+    };
+
+    [Theory]
+    [InlineData("finanzas", "legal", null)]
+    [InlineData("finanzas", null, null)]
+    [InlineData("legal", "legal", "folder_cycle")]
+    [InlineData("legal", "2026", "folder_cycle")]
+    [InlineData("contratos", "2026", "folder_cycle")]
+    [InlineData("finanzas", "no-existe", "unknown_parent")]
+    [InlineData("nueva", "2026", null)]
+    public void Parents_cannot_form_cycles(string key, string? parent, string? error)
+    {
+        var tree = Tree();
+        tree.TryAdd(key, null);
+        Assert.Equal(error, Folders.CheckParent(key, parent, tree));
+    }
+
+    [Fact]
+    public void Depth_counts_the_subtree_that_moves()
+    {
+        var tree = new Dictionary<string, string?> { ["a"] = null, ["b"] = "a", ["c"] = "b", ["d"] = "c", ["e"] = "d", ["f"] = "e", ["x"] = null, ["y"] = "x" };
+        Assert.Equal("folder_too_deep", Folders.CheckParent("g", "f", new Dictionary<string, string?>(tree) { ["g"] = null }));
+        Assert.Null(Folders.CheckParent("g", "e", new Dictionary<string, string?>(tree) { ["g"] = null }));
+        // x has a child: hanging x under e puts y at level 7.
+        Assert.Equal("folder_too_deep", Folders.CheckParent("x", "e", tree));
+        Assert.Null(Folders.CheckParent("x", "d", tree));
+    }
+
+    [Fact]
+    public void Subtree_includes_every_descendant() =>
+        Assert.Equal(["2026", "contratos", "legal"], Folders.Subtree("legal", Tree()).Order());
+
+    [Fact]
+    public void The_unfiled_filter_is_not_a_valid_key() =>
+        Assert.Equal("key", Catalogs.Validate(new CatalogEntry(Folders.Unfiled, "x", true, 0)));
+}

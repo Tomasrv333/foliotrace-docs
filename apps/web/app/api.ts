@@ -89,6 +89,13 @@ export const errorText: Record<string, string> = {
   invalid_name: "El nombre debe tener entre 1 y 80 caracteres.",
   invalid_scope: "Elige al menos un permiso.",
   invalid_grace: "El periodo de gracia debe estar entre 0 y 168 horas.",
+  unknown_folder: "Esa carpeta no existe o está inactiva.",
+  unknown_parent: "La carpeta superior no existe en este espacio.",
+  folder_cycle: "Una carpeta no puede quedar dentro de sí misma ni de una subcarpeta suya.",
+  folder_too_deep: "Se alcanzó la profundidad máxima de carpetas.",
+  invalid_parent: "Solo las carpetas pueden tener carpeta superior.",
+  invalid_documents: "Elige entre 1 y 100 documentos.",
+  invalid_state: "Ese estado no existe.",
   document_from_source: "Este documento viene de una fuente: reimpórtalo desde ella para crear una revisión.",
 };
 
