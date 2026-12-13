@@ -1,6 +1,8 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. H3 mide la búsqueda: compara búsqueda léxica, vectorial e híbrida con modelos de embeddings reales sobre un corpus etiquetado. Con lo medido elige la búsqueda vectorial con EmbeddingGemma 300M, servida localmente con llama.cpp. H4 integra el chat: responde en streaming (SSE) dentro de un alcance visible, cita la versión, la página y la región de su evidencia, se abstiene cuando la evidencia no responde la pregunta, recibe adjuntos y propone o ejecuta acciones según la política del espacio y el rol. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. H3 mide la búsqueda: compara búsqueda léxica, vectorial e híbrida con modelos de embeddings reales sobre un corpus etiquetado. Con lo medido elige la búsqueda vectorial con EmbeddingGemma 300M, servida localmente con llama.cpp. H4 integra el chat: responde en streaming (SSE) dentro de un alcance visible, cita la versión, la página y la región de su evidencia, se abstiene cuando la evidencia no responde la pregunta, recibe adjuntos y propone o ejecuta acciones según la política del espacio y el rol. H5 prepara la operación: distribución autoalojada con Docker Compose, roles de base de datos de mínimo privilegio, una API externa para identidades de servicio con un consumidor de ejemplo, métricas, retención configurable y respaldo con restauración ensayada. Usar exclusivamente datos ficticios.
+
+Para instalar FolioTrace en un servidor propio usar `deploy/install.sh` y el [runbook](docs/runbook.md). Lo que sigue describe el entorno de desarrollo.
 
 ## Arranque local
 
@@ -23,7 +25,11 @@ mkdir -p var/objects var/carpeta var/archivo
 node infra/oidc-dev.mjs &
 node infra/drive-dev.mjs &
 docker compose up -d --wait --build
-for m in infra/0*.sql; do docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$m"; done
+# H5: migraciones pendientes y contraseñas de los roles de mínimo privilegio (infra/009.sql).
+test -f var/db-roles.env || (umask 077; printf 'FOLIO_API_DB_PASSWORD=%s\nFOLIO_WORKER_DB_PASSWORD=%s\n' $(openssl rand -hex 16) $(openssl rand -hex 16) > var/db-roles.env)
+set -a; . var/db-roles.env; set +a
+docker compose exec -T -e FOLIO_API_DB_PASSWORD -e FOLIO_WORKER_DB_PASSWORD db /infra/migrate.sh
+export Folio__DbUser=folio_api Folio__DbPassword=$FOLIO_API_DB_PASSWORD Folio__Telemetry__MetricsToken=metrics-dev-token
 dotnet restore apps/api/Host --locked-mode
 dotnet build apps/api/Host --no-restore
 dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080
@@ -172,6 +178,29 @@ node evals/h4/bench.mjs --split reserva --expect evals/runs/h4-reserva.json
 ~~~
 
 apps/api/e2e/h4.mjs recorre el chat por la API: SSE con citas verificadas y reconexión, abstención, alcance, privacidad y aislamiento, una acción permitida (adjunto), una con confirmación y revalidación, acciones denegadas por política, RBAC y riesgo, revocación durante una respuesta y la validación integrada del anexo v0.4 con tres orígenes. Escribe out/h4-e2e.json. evals/h4/bench.mjs compara la respuesta generada con la extractiva sobre las preguntas de H3 y escribe out/h4-<split>.json. Ver docs/adr/008-chat-h4.md.
+
+## Integraciones, despliegue y operación (H5)
+
+La API se conecta como `folio_api` y, si se exporta `FOLIO_WORKER_DATABASE_URL=postgresql://folio_worker:$FOLIO_WORKER_DB_PASSWORD@db/folio` antes de `docker compose up`, el worker como `folio_worker` (los dos sin propiedad ni DDL; ver infra/009.sql). Las herramientas de desarrollo que recrean datos (folio.demo, folio.seed, folio.bench) necesitan el propietario: pasarles `-e DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@db/folio`.
+
+API externa para sistemas de terceros (`/api/v1`, contrato en contracts/openapi.json): un propietario crea una identidad de servicio en Administración > Integraciones, o el operador con `dotnet run --project apps/api/Host --no-build -- service-client --space <id> --name Intranet --scopes documents.read,search.query`. El sistema externo obtiene un token de 10 minutos con client credentials y lista documentos o busca con citas:
+
+~~~sh
+export FOLIO_URL=http://127.0.0.1:3000 FOLIO_CLIENT_ID=... FOLIO_CLIENT_SECRET=fts_...
+node examples/consumer/consumer.mjs documents
+node examples/consumer/consumer.mjs search "¿Qué plazo tengo para registrar gastos?"
+~~~
+
+Métricas Prometheus en `GET /metrics` de la API con `Authorization: Bearer $Folio__Telemetry__MetricsToken`. Retención de chats en Parámetros (`retention.chatDays`); `dotnet run ... -- retention` la ejecuta en el momento.
+
+Validación:
+
+~~~sh
+FOLIO_METRICS_TOKEN=metrics-dev-token node apps/api/e2e/h5.mjs   # roles, M2M, consumidor, rotación, cuota, métricas, retención
+deploy/rehearse.sh                                               # instalación limpia, respaldo, restauración y comparación
+~~~
+
+apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
 ## Ensayo H0.1
 

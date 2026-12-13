@@ -2,7 +2,18 @@ using FolioTrace.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
+
+// H5: container health probe without curl in the runtime image (apps/api/Dockerfile).
+if (args is ["--healthcheck"])
+{
+    using var probe = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';')[0] ?? "8080";
+    try { return (await probe.GetAsync($"http://127.0.0.1:{port}/health")).IsSuccessStatusCode ? 0 : 1; }
+    catch (HttpRequestException) { return 1; }
+    catch (TaskCanceledException) { return 1; }
+}
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -24,6 +35,8 @@ var connection = config.GetConnectionString("Folio") ?? new NpgsqlConnectionStri
     Username = config["Folio:DbUser"] ?? "postgres",
     Password = config["Folio:DbPassword"] ?? config["POSTGRES_PASSWORD"],
     ApplicationName = "foliotrace-api",
+    // No Kerberos: the runtime image has no GSSAPI library and FolioTrace uses passwords.
+    GssEncryptionMode = GssEncryptionMode.Disable,
 }.ConnectionString;
 
 // Logs: no request URLs (queries carry questions and ids), JSON lines outside Development.
@@ -71,6 +84,9 @@ builder.Services.AddSingleton<IDocumentSource, DriveSource>();
 builder.Services.AddSingleton<IDocumentSource, LocalFolderSource>();
 builder.Services.AddSingleton<SourceAdapters>();
 builder.Services.AddSingleton<DriveOAuth>();
+// H5: sign-in state cookies are protected with keys that must survive restarts (deploy mounts a volume).
+if (config["Folio:DataProtectionKeys"] is { Length: > 0 } keys)
+    builder.Services.AddDataProtection().SetApplicationName("foliotrace").PersistKeysToFileSystem(new DirectoryInfo(keys));
 // H5: external API, telemetry and retention.
 builder.Services.AddSingleton(ApiOptions.From(config));
 builder.Services.AddSingleton<Quota>();
@@ -93,7 +109,7 @@ builder.Services.AddAuthorization();
 if (args is [("invite" or "service-client" or "retention" or "db-check") and var command, ..])
 {
     await Cli.Run(command, builder.Build().Services, args[1..]);
-    return;
+    return 0;
 }
 
 var app = builder.Build();
@@ -135,6 +151,7 @@ SpaceEndpoints.AssertProtected(app);
 // The worker re-authorizes imports against this table before publishing them.
 await RolePermissions.Sync(app.Services.GetRequiredService<Db>());
 app.Run();
+return 0;
 
 sealed class SystemClock : IClock
 {

@@ -25,6 +25,10 @@ jobs:
       Folio__Drive__ApiBase: http://127.0.0.1:5091/
       Folio__Drive__PickerUrl: http://127.0.0.1:5091/picker
       Folio__Sources__LocalRoots: compartida=${{ github.workspace }}/var/carpeta;archivo=${{ github.workspace }}/var/archivo
+      # H5: the API connects as folio_api (no ownership, no DDL) and exposes /metrics with a token.
+      Folio__DbUser: folio_api
+      Folio__Telemetry__MetricsToken: ci-metrics-token
+      FOLIO_METRICS_TOKEN: ci-metrics-token
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,17 +43,28 @@ jobs:
       - run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_USER=$(id -u):$(id -g)
           export Folio__Sources__Key=$(openssl rand -base64 32)
+          # H5: least-privilege logins for the API and the worker (infra/009.sql, infra/migrate.sh).
+          export FOLIO_API_DB_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_DB_PASSWORD=$(openssl rand -hex 24)
+          export Folio__DbPassword=$FOLIO_API_DB_PASSWORD
+          export FOLIO_WORKER_DATABASE_URL=postgresql://folio_worker:$FOLIO_WORKER_DB_PASSWORD@db/folio
+          # Dev tools that recreate fixtures (demo, seed, bench, worker tests) run as the owner.
+          export ADMIN_DSN=postgresql://postgres:$POSTGRES_PASSWORD@db/folio
+          export FOLIO_SEED="docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -v ./evals:/evals:ro worker python -m folio.seed --evals /evals"
           # The H3 step restarts Compose and the API with the same database and key.
-          echo "::add-mask::$POSTGRES_PASSWORD"
+          for secret in "$POSTGRES_PASSWORD" "$FOLIO_API_DB_PASSWORD" "$FOLIO_WORKER_DB_PASSWORD"; do echo "::add-mask::$secret"; done
           echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
           echo "Folio__Sources__Key=$Folio__Sources__Key" >> "$GITHUB_ENV"
+          echo "Folio__DbPassword=$Folio__DbPassword" >> "$GITHUB_ENV"
+          echo "FOLIO_WORKER_DATABASE_URL=$FOLIO_WORKER_DATABASE_URL" >> "$GITHUB_ENV"
+          echo "ADMIN_DSN=$ADMIN_DSN" >> "$GITHUB_ENV"
+          echo "FOLIO_SEED=$FOLIO_SEED" >> "$GITHUB_ENV"
           mkdir -p "$FOLIO_OBJECTS_DIR" out var/carpeta var/archivo
           node infra/oidc-dev.mjs &
           node infra/drive-dev.mjs &
           docker compose up -d --wait --build
-          for migration in infra/0*.sql; do
-            docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$migration"
-          done
+          docker compose exec -T -e FOLIO_API_DB_PASSWORD -e FOLIO_WORKER_DB_PASSWORD db /infra/migrate.sh
+          # Idempotent: a second run applies nothing.
+          test "$(docker compose exec -T db /infra/migrate.sh | grep -c 'migrate: 0')" = 0
           python -m pip install -r evals/requirements.txt
           python evals/corpus.py
           python evals/formatos.py
@@ -60,15 +75,16 @@ jobs:
           dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080 &
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5080/health
           python infra/verify.py
-          docker compose run --rm -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests
+          docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests
           mkdir -p out
-          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.demo --evals /evals --out /out
-          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.matrix --evals /evals --out /out
-          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.diagrams --evals /evals --out /out
+          docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -v ./evals:/evals:ro -v ./out:/out worker python -m folio.demo --evals /evals --out /out
+          docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -v ./evals:/evals:ro -v ./out:/out worker python -m folio.matrix --evals /evals --out /out
+          docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -v ./evals:/evals:ro -v ./out:/out worker python -m folio.diagrams --evals /evals --out /out
           node apps/api/e2e/h1.mjs
           node apps/api/e2e/h2.mjs
           node apps/api/e2e/h22.mjs
           node apps/api/e2e/h23.mjs
+          node apps/api/e2e/h5.mjs
       - working-directory: apps/web
         run: |
           npm ci
@@ -97,7 +113,7 @@ jobs:
           Folio__Generator__Model: qwen3-1.7b-q4_k_m
         run: |
           python evals/h3/corpus.py
-          python infra/embed/pull.py
+          python infra/embed/pull.py --model embeddinggemma-300m-q8_0
           python infra/embed/pull.py --generator
           export FOLIO_WORKER_USER=$(id -u):$(id -g)
           docker compose --profile embed --profile llm up -d --wait --build
@@ -105,7 +121,7 @@ jobs:
           sleep 2
           dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080 &
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5080/health
-          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.bench --evals /evals --out /out \
+          docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -v ./evals:/evals:ro -v ./out:/out worker python -m folio.bench --evals /evals --out /out \
             --split reserva --thresholds /evals/h3/umbrales.json --lexical-double \
             --embedder embeddinggemma-300m-q8_0=http://embed:8080 --expect /evals/runs/h3-reserva.json
           node apps/api/e2e/h3.mjs
@@ -114,5 +130,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-h1-h2-h3-h4
+          name: h0.1-h1-h2-h3-h4-h5
           path: out/
+  # H5: self-hosted distribution from scratch (images built here), backup, destruction of every
+  # volume, restore into the empty installation and the same answers through the external API.
+  selfhost:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: deploy/rehearse.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selfhost-rehearsal
+          path: |
+            out/rehearsal/*.json
+            out/rehearsal/*.txt
+            out/rehearsal/restore.log
+            out/rehearsal/backup/manifest.json

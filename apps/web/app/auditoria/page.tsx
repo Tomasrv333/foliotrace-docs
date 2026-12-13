@@ -17,6 +17,10 @@ const actions: Record<string, string> = {
   "parameters.draft_saved": "Borrador de parámetros guardado",
   "parameters.published": "Parámetros publicados",
   "parameters.rolled_back": "Parámetros restaurados",
+  "service_client.created": "Integración creada",
+  "service_client.rotated": "Secreto de integración rotado",
+  "service_client.revoked": "Integración revocada",
+  "retention.conversations_purged": "Conversaciones borradas por retención",
 };
 
 export default function Audit() {

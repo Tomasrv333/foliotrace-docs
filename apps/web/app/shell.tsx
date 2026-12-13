@@ -18,6 +18,7 @@ import {
   Menu,
   Users,
   ScrollText,
+  Plug,
   LogOut,
   Lock,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const routes = [
   ["/catalogos", "Catálogos", Tags, "catalogs.read", true],
   ["/parametros", "Parámetros", SlidersHorizontal, "parameters.read", true],
   ["/auditoria", "Auditoría", ScrollText, "audit.read", true],
+  ["/integraciones", "Integraciones", Plug, "integrations.manage", true],
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
 

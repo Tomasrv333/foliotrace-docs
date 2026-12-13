@@ -189,17 +189,24 @@ export default function Library() {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
+  // H5: the question is read from the field itself (not a possibly stale render) and only the
+  // latest request may show its results, so a slow earlier answer cannot replace a newer one.
+  const latest = useRef(0);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!query.trim()) return setResults(null);
+    const q = (search.current?.value ?? query).trim();
+    const ticket = ++latest.current;
+    if (!q) return setResults(null);
     setBusy(true);
     try {
-      setResults(await api<Results>(`/spaces/${space.id}/search?q=${encodeURIComponent(query.trim())}${source ? `&source=${source}` : ""}`));
+      const found = await api<Results>(`/spaces/${space.id}/search?q=${encodeURIComponent(q)}${source ? `&source=${source}` : ""}`);
+      if (ticket !== latest.current) return;
+      setResults(found);
       setError("");
     } catch (e) {
-      setError(describe(e));
+      if (ticket === latest.current) setError(describe(e));
     } finally {
-      setBusy(false);
+      if (ticket === latest.current) setBusy(false);
     }
   }
 
@@ -282,7 +289,7 @@ export default function Library() {
         {notice}
       </p>
       {results && (
-        <div className="evidence" role="region" aria-label="Evidencia encontrada">
+        <div className="evidence" role="region" aria-label="Evidencia encontrada" data-query={results.query}>
           <h2>
             Evidencia en {source ? (source === "library" ? "Biblioteca propia" : connections.find((c) => c.id === source)?.alias) : space.name}
             <small>

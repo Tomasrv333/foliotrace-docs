@@ -1311,3 +1311,28 @@ dialog.import {
     max-width: none;
   }
 }
+
+/* H5 Integraciones: scope choices with their effect. */
+.scopes {
+  border: 0;
+  padding: 0;
+  margin: 8px 0 12px;
+  display: grid;
+  gap: 8px;
+}
+.scopes legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.scopes label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.scopes input {
+  width: auto;
+  margin-top: 3px;
+}
+.once code + code {
+  flex-basis: 100%;
+}

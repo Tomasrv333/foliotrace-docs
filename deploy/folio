@@ -1,0 +1,31 @@
+#!/bin/sh
+# Operator wrapper for the self-hosted distribution. Runs from any directory.
+#   deploy/folio up | down | ps | logs [service] | migrate
+#   deploy/folio invite --space-name "Estudio Norte" --email ana@norte.example --role owner
+#   deploy/folio service-client --space ID --name "Intranet" --scopes documents.read,search.query
+#   deploy/folio retention | db-check
+#   deploy/folio backup [dir] | restore <dir>
+#   deploy/folio compose <any docker compose arguments>
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+ENV_FILE=${FOLIO_ENV_FILE:-$HERE/.env}
+[ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE: run deploy/install.sh first" >&2; exit 1; }
+# Profiles (embed, llm) chosen at install time live in the env file.
+COMPOSE_PROFILES=$(sed -n 's/^COMPOSE_PROFILES=//p' "$ENV_FILE" | tail -1)
+export COMPOSE_PROFILES
+compose() { docker compose -f "$HERE/compose.yaml" --env-file "$ENV_FILE" "$@"; }
+command=${1:-ps}
+[ $# -gt 0 ] && shift
+case "$command" in
+  # FOLIO_SKIP_BUILD=1 uses images already built or loaded (offline servers, CI).
+  up) if [ -n "${FOLIO_SKIP_BUILD:-}" ]; then compose up -d --no-build --wait "$@"; else compose up -d --build --wait "$@"; fi ;;
+  down) compose down "$@" ;;
+  ps) compose ps "$@" ;;
+  logs) compose logs --tail 200 "$@" ;;
+  migrate) compose run --rm migrate ;;
+  invite|service-client|retention|db-check) compose run --rm --no-deps -T api "$command" "$@" ;;
+  backup) FOLIO_ENV_FILE=$ENV_FILE "$HERE/backup.sh" "$@" ;;
+  restore) FOLIO_ENV_FILE=$ENV_FILE "$HERE/restore.sh" "$@" ;;
+  compose) compose "$@" ;;
+  *) echo "unknown command $command" >&2; exit 2 ;;
+esac
