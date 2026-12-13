@@ -67,7 +67,7 @@ Dos defensas independientes:
 - El stream vuelve a comprobar la sesión y la membresía antes de entregar cada evento. Si se perdió el acceso, deja de entregar, cierra la conexión y audita `chat.stream_revoked`.
 - El generador comprueba la membresía cada 300 ms. Si se perdió, cancela la generación, deja la respuesta en estado `revoked` sin texto y audita `chat.answer_revoked`.
 
-En la prueba e2e la persona se elimina del espacio al recibir la primera cita: llegan como máximo los eventos que ya estaban en camino (2 en la ejecución registrada), no llega `message.completed`, la respuesta queda revocada y vacía, y la conversación ya no es accesible.
+En la prueba e2e la persona se elimina del espacio al recibir `message.started`, con la recuperación y la generación todavía por delante: no llega ningún evento más (0 en la ejecución registrada), no llega `message.completed`, la respuesta queda revocada y vacía, y la conversación ya no es accesible. Una primera versión revocaba al recibir la primera cita, y en CI falló: con un modelo más rápido una respuesta corta llegó entera (citas, texto y cierre) antes de que la baja se aplicara. Eso no filtra nada que la persona no pudiera leer en ese momento, pero no prueba el corte, así que la prueba revoca antes.
 
 ## Acciones del agente
 
