@@ -40,7 +40,7 @@ for name in tracked:
     assert Path(name).name != ".env"
     if name.endswith(".pdf"):
         continue
-    raw = Path(name).read_text()
+    raw = Path(name).read_bytes()
     for marker in ("-----BEGIN " + "PRIVATE KEY", "gh" + "p_", "AK" + "IA", "sk-" + "proj-"):
-        assert marker not in raw, name
+        assert marker.encode() not in raw, name
 print("OK: Core, API, job, basic secret scan")

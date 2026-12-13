@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 incluye una interfaz en español con búsqueda local sobre cuatro ejemplos, seis rutas y un chat ilustrativo. La API y el worker solo exponen salud. Aún no hay autenticación, carga de documentos ni respuestas generadas. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 incluye una interfaz en español con búsqueda local sobre ocho registros ficticios, seis rutas y un chat ilustrativo. La API y el worker solo exponen salud. Aún no hay autenticación, carga de documentos ni respuestas generadas. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
