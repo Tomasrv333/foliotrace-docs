@@ -62,7 +62,7 @@ try {
         await chat.getByRole("button", { name: "Enviar" }).click();
         const source = chat.getByRole("button", { name: /\[1\].*Política de gastos/ });
         await source.waitFor({ timeout: 120000 });
-        await chat.getByText("Toda la biblioteca", { exact: false }).first().waitFor();
+        await chat.locator(".scope-label").getByText("Toda la biblioteca").first().waitFor();
         await source.click();
         await page.getByRole("dialog").locator("mark").getByText(/15 días/).waitFor();
         await page.getByRole("dialog").getByText(/Frase verificada/).waitFor();
@@ -145,9 +145,9 @@ try {
     const bytes = Buffer.concat([readFileSync("../../evals/v2.pdf"), Buffer.from("\n% smoke\n")]);
     const file = { name: "Reglamento de viajes.pdf", mimeType: "application/pdf", buffer: bytes };
     await page.getByRole("button", { name: "Subir archivo" }).waitFor();
-    await page.locator('input[type="file"]').setInputFiles({ ...file, name: "notas.pdf", buffer: Buffer.from("no es un pdf") });
+    await page.locator('main input[type="file"]').setInputFiles({ ...file, name: "notas.pdf", buffer: Buffer.from("no es un pdf") });
     await page.getByRole("alert").getByText(/no corresponde a su extensión/).waitFor();
-    await page.locator('input[type="file"]').setInputFiles(file);
+    await page.locator('main input[type="file"]').setInputFiles(file);
     await notice.getByText(/está lista como v1/).waitFor({ timeout: 60000 });
     const row = page.locator(".record", { hasText: "Reglamento de viajes" });
     await row.waitFor();
@@ -167,7 +167,7 @@ try {
     // H2.2: an image and a workbook through the library; their citations open the region and the range.
     const { context, page } = await signIn(1024, fixture.owner);
     const notice = page.locator(".notice");
-    const input = page.locator('input[type="file"]');
+    const input = page.locator('main input[type="file"]');
     await page.getByRole("button", { name: "Subir archivo" }).waitFor();
     await input.setInputFiles({ name: "Recibo de caja.png", mimeType: "image/png", buffer: readFileSync("../../evals/h2.2/recibo.png") });
     await notice.getByText(/«Recibo de caja.png» está lista como v1/).waitFor({ timeout: 120000 });

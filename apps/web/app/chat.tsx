@@ -152,7 +152,9 @@ export default function Assistant() {
     };
   }, [space.id]);
 
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages]);
 
   const update = useCallback((id: string, change: (m: Message) => Message) => {
     setMessages((list) => list.map((m) => (m.id === id ? change(m) : m)));
@@ -404,6 +406,7 @@ export default function Assistant() {
                 ref={picker}
                 type="file"
                 hidden
+                aria-label="Adjuntar archivo"
                 accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.tif,.tiff"
                 onChange={(e) => {
                   setFile(e.target.files?.[0] ?? null);

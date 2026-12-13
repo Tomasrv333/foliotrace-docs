@@ -421,6 +421,8 @@ summary {
   color: var(--soft);
 }
 .scope select {
+  position: static;
+  opacity: 1;
   flex: 1;
   min-width: 0;
   height: 32px;
@@ -582,6 +584,9 @@ summary {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.composer .check input {
+  width: auto;
 }
 .composer .error {
   margin: 0;

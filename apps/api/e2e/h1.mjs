@@ -89,7 +89,7 @@ const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
     "sources.read", "sources.manage"],
-  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import"],
+  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import", "agent.actions.confirm"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
 };
 const doc = `${sample.document}`;
