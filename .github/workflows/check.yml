@@ -39,6 +39,10 @@ jobs:
       - run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_USER=$(id -u):$(id -g)
           export Folio__Sources__Key=$(openssl rand -base64 32)
+          # The H3 step restarts Compose and the API with the same database and key.
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          echo "Folio__Sources__Key=$Folio__Sources__Key" >> "$GITHUB_ENV"
           mkdir -p "$FOLIO_OBJECTS_DIR" out var/carpeta var/archivo
           node infra/oidc-dev.mjs &
           node infra/drive-dev.mjs &
@@ -91,8 +95,7 @@ jobs:
         run: |
           python evals/h3/corpus.py
           python infra/embed/pull.py
-          export POSTGRES_PASSWORD=$(docker compose exec -T db printenv POSTGRES_PASSWORD) FOLIO_WORKER_USER=$(id -u):$(id -g)
-          export Folio__Sources__Key=$(openssl rand -base64 32)
+          export FOLIO_WORKER_USER=$(id -u):$(id -g)
           docker compose --profile embed up -d --wait --build
           pkill -f "apps/api/Host" || true
           sleep 2
