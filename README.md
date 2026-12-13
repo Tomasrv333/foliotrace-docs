@@ -221,6 +221,14 @@ Carpetas muestra el árbol del espacio con el número de documentos de cada carp
 
 Validación, con los mismos servicios que H2.1: `node apps/api/e2e/u1.mjs` (escribe out/u1.json). Ver docs/adr/010-carpetas-actividad-u1.md.
 
+## Papelera
+
+Retirar un documento desde la biblioteca (editor o propietario, permiso `documents.delete`) lo mueve a la papelera: deja de aparecer en la biblioteca, la búsqueda, el chat, las citas, los archivos y `/api/v1`, pero no se borra nada y la biblioteca ofrece deshacer. En la papelera (`trash.read`: propietario, administración y edición) se ve quién lo retiró y cuántos días le quedan; quien puede retirar lo restaura con sus revisiones, etiquetas y carpeta. Mientras está en la papelera no admite revisiones, reintentos ni reimportaciones (`document_in_trash`). El propietario puede eliminarlo antes de tiempo (`trash.purge`, con confirmación). La retención horaria purga lo que lleva más de `retention.trashDays` (30 por defecto, configurable en Parámetros) con sus versiones, fragmentos, citas de chats y objetos. Cada paso queda en la auditoría (`document.trashed`, `document.restored`, `document.purged`, `retention.documents_purged`). Migración infra/011.sql.
+
+~~~sh
+node apps/api/e2e/trash.mjs   # permisos, ocultación, restauración, purga manual y por retención, aislamiento entre espacios
+~~~
+
 ## Ensayo H0.1
 
 Con la base migrada, desde la raíz:

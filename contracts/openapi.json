@@ -3,7 +3,7 @@
  "info": {
   "title": "FolioTrace",
   "version": "0.5.0",
-  "description": "H1. /api/app is the browser API: session cookie folio_session (HttpOnly, SameSite=Lax), writes require Origin equal to the web origin. Space routes check membership and the listed permission (x-permission) before touching data: 404 for non-members, 403 for members without the permission. H5: /api/v1 is the external API for service identities (OAuth 2.0 client credentials, bearer tokens, x-scope per route, cursor pagination, per-client quota, stable error codes; no cookies). There are no writes in v1 yet, so no idempotency keys."
+  "description": "H1. /api/app is the browser API: session cookie folio_session (HttpOnly, SameSite=Lax), writes require Origin equal to the web origin. Space routes check membership and the listed permission (x-permission) before touching data: 404 for non-members, 403 for members without the permission. H5: /api/v1 is the external API for service identities (OAuth 2.0 client credentials, bearer tokens, x-scope per route, cursor pagination, per-client quota, stable error codes; no cookies). There are no writes in v1 yet, so no idempotency keys. Papelera: DELETE /documents/{document} moves a document to the trash (document_in_trash 409 for uploads, retries or re-imports into it); the retention sweep purges it after retention.trashDays."
  },
  "paths": {
   "/health": {
@@ -3260,6 +3260,182 @@
       "session": []
      }
     ]
+   }
+  },
+  "/api/app/spaces/{space}/documents/{document}": {
+   "delete": {
+    "operationId": "trashDocument",
+    "responses": {
+     "200": {
+      "description": "Moved to the trash; returns deletedAt, purgeAt and trashDays"
+     },
+     "409": {
+      "description": "already_in_trash",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.delete",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "description": "Moves the document to the trash. It disappears from the library, folders, search, chat, citations, files and /api/v1 until restored. Nothing is deleted until retention.trashDays pass."
+   }
+  },
+  "/api/app/spaces/{space}/trash": {
+   "get": {
+    "operationId": "listTrash",
+    "responses": {
+     "200": {
+      "description": "trashDays and the documents in the trash with deletedAt, deletedBy, purgeAt and daysLeft"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "trash.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/trash/{document}/restore": {
+   "post": {
+    "operationId": "restoreDocument",
+    "responses": {
+     "200": {
+      "description": "Restored with its versions, tags and folder"
+     },
+     "409": {
+      "description": "not_in_trash",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.delete",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/trash/{document}": {
+   "delete": {
+    "operationId": "purgeDocument",
+    "responses": {
+     "204": {
+      "description": "Purged now: versions, fragments, chat citations and objects"
+     },
+     "409": {
+      "description": "not_in_trash, ingestion_running",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "trash.purge",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "description": "Deletes a document in the trash before its time. Cannot be undone."
    }
   },
   "/api/app/spaces/{space}/index": {

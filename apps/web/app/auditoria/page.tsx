@@ -23,6 +23,10 @@ const actions: Record<string, string> = {
   "document.moved": "Documento movido",
   "ingestion.retried": "Importación reintentada",
   "retention.conversations_purged": "Conversaciones borradas por retención",
+  "document.trashed": "Documento movido a la papelera",
+  "document.restored": "Documento restaurado de la papelera",
+  "document.purged": "Documento eliminado definitivamente",
+  "retention.documents_purged": "Papelera vaciada por retención",
 };
 
 export default function Audit() {

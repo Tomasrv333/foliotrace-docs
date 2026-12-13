@@ -190,7 +190,7 @@ static partial class SpaceEndpoints
                     "JOIN conversation cv ON cv.space=m.space AND cv.id=m.conversation " +
                     "JOIN fragment f ON f.space=c.space AND f.doc=c.doc AND f.version=c.version AND f.id=c.fragment " +
                     "JOIN document d ON d.space=f.space AND d.id=f.doc JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    OriginJoin + "WHERE c.id=@c AND cv.owner=@a AND v.state='ready'",
+                    OriginJoin + "WHERE c.id=@c AND cv.owner=@a AND v.state='ready' AND d.deleted_at IS NULL",
                     r => new
                     {
                         id = citation, n = r.GetInt32(11), message = r.GetGuid(12),
@@ -239,7 +239,7 @@ static partial class SpaceEndpoints
                 if (p.State.State == "executed") return ("executed", 200, new ConfirmedAction(p.State.Action, p.Doc, p.Args, JsonNode.Parse(p.Result!)));
                 var (revision, settings) = await ActiveSettings(tx);
                 var current = p.Doc is { } doc
-                    ? await tx.Row("SELECT active_version FROM document WHERE id=@d", r => r.GuidOrNull(0), ("d", doc))
+                    ? await tx.Row("SELECT active_version FROM document WHERE id=@d AND deleted_at IS NULL", r => r.GuidOrNull(0), ("d", doc))
                     : null;
                 if (AgentActions.CheckConfirmation(p.State, clock.UtcNow, revision, current, actor.Role, settings) is { } error)
                 {
@@ -317,7 +317,7 @@ static partial class SpaceEndpoints
         return Access.Authorize(role, Permission.DocumentsRead) == Decision.Allowed;
     }
 
-    const string CitationFields = "c.id, c.n, c.doc, c.version, c.fragment, c.quote, d.title, v.label, f.page";
+    const string CitationFields = "c.id, c.n, c.doc, c.version, c.fragment, c.quote, d.title, v.label, f.page, d.deleted_at IS NOT NULL";
     const string CitationJoin = "JOIN document d ON d.space=c.space AND d.id=c.doc " +
                                 "JOIN document_version v ON v.space=c.space AND v.doc=c.doc AND v.id=c.version " +
                                 "JOIN fragment f ON f.space=c.space AND f.doc=c.doc AND f.version=c.version AND f.id=c.fragment ";
@@ -327,6 +327,8 @@ static partial class SpaceEndpoints
         ["id"] = r.GetGuid(at).ToString(), ["n"] = r.GetInt32(at + 1), ["document"] = r.GetGuid(at + 2).ToString(),
         ["version"] = r.GetGuid(at + 3).ToString(), ["fragment"] = r.GetGuid(at + 4).ToString(), ["quote"] = r.GetString(at + 5),
         ["title"] = r.GetString(at + 6), ["label"] = r.StringOrNull(at + 7), ["page"] = r.GetInt32(at + 8),
+        // The cited document is in the trash: the reference stays, but it does not open until restored.
+        ["trashed"] = r.GetBoolean(at + 9),
     };
 
     const string ProposalFields = "p.id, p.action, p.mode, p.state, p.doc, p.version, p.args::text, p.preview::text, p.policy_revision, " +

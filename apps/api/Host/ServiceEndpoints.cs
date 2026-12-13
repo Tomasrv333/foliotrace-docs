@@ -94,7 +94,7 @@ static class ServiceEndpoints
         "sc.provider, sc.alias FROM document d " +
         "JOIN document_version v ON v.space=d.space AND v.doc=d.id AND v.id=d.active_version AND v.state='ready' " +
         "LEFT JOIN source_item si ON si.space=d.space AND si.doc=d.id " +
-        "LEFT JOIN source_connection sc ON sc.space=si.space AND sc.id=si.connection WHERE d.space=@s";
+        "LEFT JOIN source_connection sc ON sc.space=si.space AND sc.id=si.connection WHERE d.space=@s AND d.deleted_at IS NULL";
 
     static V1Document Document(Npgsql.NpgsqlDataReader r) => new(
         r.GetGuid(0), r.GetString(1), r.StringOrNull(2),
