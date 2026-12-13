@@ -27,7 +27,7 @@ PARAMS = {
 
 ACTIVE = ("FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version "
           "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version "
-          "WHERE f.space=%(space)s AND v.state='ready' AND f.model=%(model)s")
+          "WHERE f.space=%(space)s AND v.state='ready' AND f.model=%(model)s AND d.deleted_at IS NULL")
 COLUMNS = "f.id, f.doc, f.version, f.page, f.location, f.body"
 
 

@@ -21,6 +21,10 @@ const actions: Record<string, string> = {
   "service_client.rotated": "Secreto de integración rotado",
   "service_client.revoked": "Integración revocada",
   "retention.conversations_purged": "Conversaciones borradas por retención",
+  "document.trashed": "Documento movido a la papelera",
+  "document.restored": "Documento restaurado de la papelera",
+  "document.purged": "Documento eliminado definitivamente",
+  "retention.documents_purged": "Papelera vaciada por retención",
 };
 
 export default function Audit() {

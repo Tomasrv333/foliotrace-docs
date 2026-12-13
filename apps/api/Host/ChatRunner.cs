@@ -167,7 +167,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
         "documents" => new
         {
             kind = "documents",
-            documents = await db.Space(actor.Space, tx => tx.Rows("SELECT id, title FROM document WHERE id = ANY(@d) ORDER BY title",
+            documents = await db.Space(actor.Space, tx => tx.Rows("SELECT id, title FROM document WHERE id = ANY(@d) AND deleted_at IS NULL ORDER BY title",
                 r => new { id = r.GetGuid(0), title = r.GetString(1) }, ("d", scope.Documents))),
             label = "Documentos elegidos",
         },
@@ -339,7 +339,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
             "FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
             "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
             "LEFT JOIN source_item si ON si.space=d.space AND si.doc=d.id " +
-            "WHERE f.space=@s AND f.model=@m AND v.state='ready' " +
+            "WHERE f.space=@s AND f.model=@m AND v.state='ready' AND d.deleted_at IS NULL " +
             "AND (@src::text IS NULL OR (@src::text='library' AND si.doc IS NULL) OR si.connection::text=@src::text) " +
             "AND (cardinality(@docs::uuid[]) = 0 OR f.doc = ANY(@docs::uuid[])) " +
             "ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
@@ -517,7 +517,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
     /// <summary>The document an action is about: a quoted title, the only document in scope, or this message's attachment.</summary>
     async Task<(Guid Doc, Guid? Version, string Title)?> Target(Actor actor, string? quoted, ChatScope scope, List<Guid> attached)
     {
-        var docs = await db.Space(actor.Space, tx => tx.Rows("SELECT id, active_version, title FROM document",
+        var docs = await db.Space(actor.Space, tx => tx.Rows("SELECT id, active_version, title FROM document WHERE deleted_at IS NULL",
             r => (Doc: r.GetGuid(0), Version: r.GuidOrNull(1), Title: r.GetString(2))));
         if (quoted is { Length: > 0 })
         {

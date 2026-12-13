@@ -675,3 +675,56 @@ public class ServiceAccessTests
         Assert.Equal("range", Parameters.Validate(new JsonObject { ["retention.chatDays"] = -1 }).Errors.Single().Code);
     }
 }
+
+public class TrashTests
+{
+    static readonly DateTimeOffset Retired = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    // Retirar y restaurar: editor y propietario. Ver la papelera: también administración. Vaciar: solo propietario.
+    [InlineData("owner", "documents.delete", Decision.Allowed)]
+    [InlineData("editor", "documents.delete", Decision.Allowed)]
+    [InlineData("admin", "documents.delete", Decision.Forbidden)]
+    [InlineData("reader", "documents.delete", Decision.Forbidden)]
+    [InlineData("admin", "trash.read", Decision.Allowed)]
+    [InlineData("editor", "trash.read", Decision.Allowed)]
+    [InlineData("reader", "trash.read", Decision.Forbidden)]
+    [InlineData("owner", "trash.purge", Decision.Allowed)]
+    [InlineData("admin", "trash.purge", Decision.Forbidden)]
+    [InlineData("editor", "trash.purge", Decision.Forbidden)]
+    [InlineData("reader", "trash.purge", Decision.Forbidden)]
+    public void Trash_permissions_follow_the_matrix(string role, string permission, Decision expected) =>
+        Assert.Equal(expected, Access.Authorize(role, permission));
+
+    [Fact]
+    public void Purge_is_due_after_the_configured_days()
+    {
+        Assert.Equal(Retired.AddDays(30), Trash.PurgeAt(Retired, 30));
+        Assert.False(Trash.Due(Retired, 30, Retired.AddDays(30).AddSeconds(-1)));
+        Assert.True(Trash.Due(Retired, 30, Retired.AddDays(30)));
+        // Shortening the parameter applies to what is already in the trash.
+        Assert.True(Trash.Due(Retired, 7, Retired.AddDays(10)));
+    }
+
+    [Fact]
+    public void Days_left_count_whole_days_and_never_go_negative()
+    {
+        Assert.Equal(30, Trash.DaysLeft(Retired, 30, Retired));
+        Assert.Equal(29, Trash.DaysLeft(Retired, 30, Retired.AddHours(1)));
+        Assert.Equal(0, Trash.DaysLeft(Retired, 30, Retired.AddDays(29.5)));
+        Assert.Equal(0, Trash.DaysLeft(Retired, 30, Retired.AddDays(40)));
+    }
+
+    [Fact]
+    public void Moving_and_restoring_check_the_current_state()
+    {
+        Assert.Null(Trash.CheckMove(exists: true, inTrash: false));
+        Assert.Equal("already_in_trash", Trash.CheckMove(true, true));
+        Assert.Equal("not_found", Trash.CheckMove(false, false));
+        Assert.Null(Trash.CheckRestore(true, true));
+        Assert.Equal("not_in_trash", Trash.CheckRestore(true, false));
+        Assert.Equal("not_found", Trash.CheckRestore(false, false));
+        Assert.False(Trash.CanPurge(ingestionLeased: true));
+        Assert.True(Trash.CanPurge(false));
+    }
+}

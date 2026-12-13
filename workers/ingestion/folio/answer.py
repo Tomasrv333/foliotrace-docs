@@ -27,7 +27,7 @@ def retrieve(conn: psycopg.Connection, embedder: Embedder, *, space: str, doc: s
     rows = conn.execute(
         "SELECT f.id, f.version, f.body, f.location, 1 - (f.embedding <=> %s::vector) AS similarity "
         "FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version "
-        "WHERE f.space=%s AND f.doc=%s ORDER BY f.embedding <=> %s::vector, f.id LIMIT %s",
+        "WHERE f.space=%s AND f.doc=%s AND d.deleted_at IS NULL ORDER BY f.embedding <=> %s::vector, f.id LIMIT %s",
         (vector_literal(embedder.embed(question)), space, doc,
          vector_literal(embedder.embed(question)), PARAMS["top_k"])).fetchall()
     return [dict(fragment=str(r[0]), version=str(r[1]), body=r[2], location=r[3], similarity=float(r[4]))

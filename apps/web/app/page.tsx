@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import } from "lucide-react";
+import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import, Trash2, Undo2 } from "lucide-react";
 import { api, describe, jobError, putFile } from "./api";
 import ImportDialog from "./import";
 import Evidence, { place, type Citation, type Format, type Resolved } from "./evidence";
@@ -58,6 +58,9 @@ export default function Library() {
   const [source, setSource] = useState("");
   const [importing, setImporting] = useState(false);
   const canImport = can("sources.import");
+  const canTrash = can("documents.delete");
+  // The last document moved to the trash, with its undo (restore) while the notice is shown.
+  const [retired, setRetired] = useState<{ id: string; title: string; purgeAt: string } | null>(null);
   const readSources = can("sources.read");
   const usable = connections.filter((c) => c.canImport);
 
@@ -164,6 +167,36 @@ export default function Library() {
       imported([{ item: { name: doc.title }, result }]);
     } catch (e) {
       setNotice("");
+      setError(describe(e));
+    }
+  }
+
+  /** Moving to the trash is reversible, so it happens at once and the notice offers to undo it. */
+  async function retire(doc: Doc, trigger: HTMLElement) {
+    try {
+      const moved = await api<{ purgeAt: string }>(`/spaces/${space.id}/documents/${doc.id}`, { method: "DELETE" });
+      setError("");
+      setNotice("");
+      setRetired({ id: doc.id, title: doc.title, purgeAt: moved.purgeAt });
+      setResults(null);
+      // Keep focus in the list: the next row, the previous one or the search field.
+      const row = trigger.closest(".record");
+      const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("a.file");
+      await load();
+      (next ?? search.current)?.focus();
+    } catch (e) {
+      setError(describe(e));
+    }
+  }
+
+  async function undo() {
+    if (!retired) return;
+    try {
+      await api(`/spaces/${space.id}/trash/${retired.id}/restore`, { method: "POST" });
+      setNotice(`«${retired.title}» volvió a la biblioteca.`);
+      setRetired(null);
+      await load();
+    } catch (e) {
       setError(describe(e));
     }
   }
@@ -288,6 +321,17 @@ export default function Library() {
       <p role="status" className="notice" hidden={!notice}>
         {notice}
       </p>
+      {retired && (
+        <p role="status" className="notice trashed">
+          <span>
+            «{retired.title}» está en la papelera. Se borrará definitivamente el{" "}
+            {new Date(retired.purgeAt).toLocaleDateString("es", { day: "numeric", month: "long" })}.
+          </span>
+          <button className="secondary" onClick={undo}>
+            <Undo2 /> Deshacer
+          </button>
+        </p>
+      )}
       {results && (
         <div className="evidence" role="region" aria-label="Evidencia encontrada" data-query={results.query}>
           <h2>
@@ -325,13 +369,13 @@ export default function Library() {
           )}
         </div>
       )}
-      <div className="grid labels">
+      <div className="grid labels" data-actions={canTrash ? 2 : 1}>
         <span>Documento</span>
         <span>Fuente</span>
         <span>Revisión activa</span>
       </div>
       {docs?.map((doc) => (
-        <div className="record" key={doc.id}>
+        <div className="record" key={doc.id} data-actions={canTrash ? 2 : 1}>
           <a
             className="grid file"
             href={doc.activeVersion ? file(doc.id, doc.activeVersion) : undefined}
@@ -406,6 +450,17 @@ export default function Library() {
                 <Upload />
               </button>
             ))}
+          {canTrash && (
+            <button
+              className="row-action trash"
+              aria-label={`Mover ${doc.title} a la papelera`}
+              title="Mover a la papelera"
+              disabled={working(doc)}
+              onClick={(e) => retire(doc, e.currentTarget)}
+            >
+              <Trash2 />
+            </button>
+          )}
         </div>
       ))}
       {importing && (

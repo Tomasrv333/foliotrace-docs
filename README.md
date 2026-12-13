@@ -202,6 +202,14 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Papelera
+
+Retirar un documento desde la biblioteca (editor o propietario, permiso `documents.delete`) lo mueve a la papelera: deja de aparecer en la biblioteca, la búsqueda, el chat, las citas, los archivos y `/api/v1`, pero no se borra nada y la biblioteca ofrece deshacer. En la papelera (`trash.read`: propietario, administración y edición) se ve quién lo retiró y cuántos días le quedan; quien puede retirar lo restaura con sus revisiones, etiquetas y carpeta. Mientras está en la papelera no admite revisiones, reintentos ni reimportaciones (`document_in_trash`). El propietario puede eliminarlo antes de tiempo (`trash.purge`, con confirmación). La retención horaria purga lo que lleva más de `retention.trashDays` (30 por defecto, configurable en Parámetros) con sus versiones, fragmentos, citas de chats y objetos. Cada paso queda en la auditoría (`document.trashed`, `document.restored`, `document.purged`, `retention.documents_purged`). Migración infra/010.sql.
+
+~~~sh
+node apps/api/e2e/trash.mjs   # permisos, ocultación, restauración, purga manual y por retención, aislamiento entre espacios
+~~~
+
 ## Ensayo H0.1
 
 Con la base migrada, desde la raíz:

@@ -27,9 +27,12 @@ static partial class SpaceEndpoints
                 var max = Uploads.MaxBytes(Parameters.Number(settings["limits.uploadMb"]!));
                 if (Uploads.Validate(body.Filename, body.Size, body.ContentType, max, options.Formats) is { } error)
                     return Invalid(error, new { maxBytes = max, formats = options.Formats.Order() });
-                if (body.Document is { } doc &&
-                    await tx.Row("SELECT 1 FROM document WHERE id=@d", r => r.GetInt32(0), ("d", doc)) == 0)
-                    return NotFound();
+                if (body.Document is { } doc)
+                {
+                    var trashed = await tx.Row("SELECT deleted_at IS NOT NULL FROM document WHERE id=@d", r => (bool?)r.GetBoolean(0), ("d", doc));
+                    if (trashed is null) return NotFound();
+                    if (trashed == true) return InTrash();
+                }
                 // A document imported from a source gets new revisions by re-importing from that source.
                 if (body.Document is { } linked &&
                     await tx.Row("SELECT 1 FROM source_item WHERE doc=@d", r => r.GetInt32(0), ("d", linked)) == 1)
@@ -131,6 +134,8 @@ static partial class SpaceEndpoints
                     r => (State: r.GetString(0), Doc: r.GetGuid(1), Version: r.GetGuid(2)), ("j", job));
                 if (row.State is null) return NotFound();
                 if (!Import.CanRetry(row.State)) return Conflict("not_retryable");
+                if (await tx.Row("SELECT 1 FROM document WHERE id=@d AND deleted_at IS NOT NULL", r => r.GetInt32(0), ("d", row.Doc)) == 1)
+                    return InTrash();
                 // The person who retries becomes the requester whose permission the worker re-checks.
                 await tx.Exec("UPDATE ingestion_job SET state='pending', attempts=0, run_after=now(), lease_until=NULL, leased_by=NULL, " +
                               "last_error=NULL, finished_at=NULL, requested_by=@a, updated_at=now() WHERE id=@j", ("a", actor.Account), ("j", job));
@@ -142,7 +147,7 @@ static partial class SpaceEndpoints
 
         s.MapGet("/documents/{document:guid}/versions", (HttpContext http, Db db, Guid document) => db.Space(http.Actor().Space, async tx =>
         {
-            var active = await tx.Row("SELECT coalesce(active_version::text,'') FROM document WHERE id=@d", r => r.GetString(0), ("d", document));
+            var active = await tx.Row("SELECT coalesce(active_version::text,'') FROM document WHERE id=@d AND deleted_at IS NULL", r => r.GetString(0), ("d", document));
             if (active is null) return NotFound();
             return Results.Ok(await tx.Rows(
                 "SELECT v.id, v.label, v.state, v.sha256, v.size, v.filename, v.created_at, a.email, j.id, j.state, j.last_error, v.format, v.pages, " +
@@ -172,6 +177,10 @@ static partial class SpaceEndpoints
         try
         {
             result = await db.Space(actor.Space, tx => Complete(tx, actor, upload, staged, options, clock, path => moved = path));
+        }
+        catch (DocumentInTrashException)
+        {
+            return InTrash(); // raised before any object moved; the transaction rolled back
         }
         catch
         {
@@ -253,7 +262,10 @@ static partial class SpaceEndpoints
         if (target is { } existing)
         {
             // Serializes concurrent imports into one document so equal bytes cannot race into two versions.
-            if (await tx.Row("SELECT 1 FROM document WHERE id=@d FOR UPDATE", r => r.GetInt32(0), ("d", existing)) == 0) return null;
+            var trashed = await tx.Row("SELECT deleted_at IS NOT NULL FROM document WHERE id=@d FOR UPDATE", r => (bool?)r.GetBoolean(0), ("d", existing));
+            if (trashed is null) return null;
+            // A document in the trash gets no revisions (upload or re-import) until it is restored.
+            if (trashed == true) throw new DocumentInTrashException();
             var same = await tx.Row(
                 "SELECT v.id, v.label, (SELECT id FROM ingestion_job j WHERE j.space=v.space AND j.doc=v.doc AND j.version=v.id ORDER BY created_at DESC LIMIT 1) " +
                 "FROM document_version v WHERE v.doc=@d AND v.sha256=@h AND v.state<>'rejected'",
@@ -323,3 +335,6 @@ static class RolePermissions
         return 0;
     });
 }
+
+/// <summary>Raised by RegisterVersion before touching objects when the target document is in the trash.</summary>
+sealed class DocumentInTrashException() : Exception("document_in_trash");

@@ -304,6 +304,7 @@ static partial class SpaceEndpoints
     static void MapLibrary(RouteGroupBuilder s)
     {
         MapUploads(s);
+        MapTrash(s);
 
         // Rows show the active (ready) revision and the state of the latest one, so an import in
         // progress or failed is visible. Documents whose only version was rejected are hidden.
@@ -319,7 +320,7 @@ static partial class SpaceEndpoints
             "LEFT JOIN LATERAL (SELECT id, label, state, created_at, format FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
             "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
             "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
-            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL " + OriginFilter +
+            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL AND d.deleted_at IS NULL " + OriginFilter +
             "AND (@tag::text IS NULL OR EXISTS (SELECT 1 FROM document_tag t WHERE t.space=d.space AND t.doc=d.id AND t.tag=@tag::text)) ORDER BY d.title, d.id",
             r => new
             {
@@ -351,7 +352,7 @@ static partial class SpaceEndpoints
                     "(SELECT (i.result->'provenance')::text FROM source_import i WHERE i.space=f.space AND i.doc=f.doc AND i.version=f.version " +
                     "ORDER BY i.created_at LIMIT 1) FROM fragment f " +
                     "JOIN document d ON d.space=f.space AND d.id=f.doc JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    OriginJoin + " WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f",
+                    OriginJoin + " WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f AND d.deleted_at IS NULL",
                     r => new
                     {
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
@@ -374,7 +375,7 @@ static partial class SpaceEndpoints
             db.Space(http.Actor().Space, async tx =>
             {
                 var row = await tx.Row(
-                    "SELECT object_key, sha256, format, content_type, filename FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
+                    "SELECT object_key, sha256, format, content_type, filename FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready' " + NotInTrash,
                     r => (Key: r.GetString(0), Sha: r.GetString(1), Format: r.GetString(2), Type: r.StringOrNull(3), Name: r.StringOrNull(4)),
                     ("s", http.Actor().Space), ("d", document), ("v", version));
                 if (row.Key is null) return NotFound();
@@ -393,7 +394,7 @@ static partial class SpaceEndpoints
             {
                 var row = await tx.Row(
                     "SELECT object_key, sha256, format, view_key, view_sha256, coalesce(pages,0) FROM document_version " +
-                    "WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
+                    "WHERE space=@s AND doc=@d AND id=@v AND state='ready' " + NotInTrash,
                     r => (Key: r.GetString(0), Sha: r.GetString(1), Format: r.GetString(2), View: r.StringOrNull(3),
                           ViewSha: r.StringOrNull(4), Pages: r.GetInt32(5)),
                     ("s", http.Actor().Space), ("d", document), ("v", version));
@@ -417,6 +418,9 @@ static partial class SpaceEndpoints
                 }
             })).Require(Permission.DocumentsRead);
     }
+
+    /// <summary>Files of a document in the trash are not served (the document is hidden, not gone).</summary>
+    const string NotInTrash = "AND NOT EXISTS (SELECT 1 FROM document t WHERE t.space=@s AND t.id=@d AND t.deleted_at IS NOT NULL)";
 
     // Origin of a document: the source item and connection it was imported from, or the own library.
     const string OriginColumns = "si.connection, sc.provider, sc.alias, sc.state, si.availability, si.link, si.last_imported_at, si.external_id";
@@ -479,7 +483,7 @@ static partial class SpaceEndpoints
                 "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
                 OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
                 "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " + OriginJoin +
-                " WHERE f.space=@s AND f.model=@m AND v.state='ready' " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
+                " WHERE f.space=@s AND f.model=@m AND v.state='ready' AND d.deleted_at IS NULL " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
                 r => new
                 {
                     page = (r.GetGuid(1), r.GetGuid(2), r.GetInt32(4)),

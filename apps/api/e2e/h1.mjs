@@ -88,8 +88,9 @@ await check("invitación de un solo uso, ligada al destinatario y con rotación 
 const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
-    "sources.read", "sources.manage"],
-  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import", "agent.actions.confirm"],
+    "sources.read", "sources.manage", "trash.read"],
+  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import", "agent.actions.confirm",
+    "documents.delete", "trash.read"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
 };
 const doc = `${sample.document}`;
@@ -142,6 +143,11 @@ const endpoints = [
   ["POST", "/service-clients", "integrations.manage", { name: "", scopes: [] }],
   ["POST", `/service-clients/${randomUUID()}/rotate`, "integrations.manage", {}, "/service-clients/{client}/rotate"],
   ["POST", `/service-clients/${randomUUID()}/revoke`, "integrations.manage", undefined, "/service-clients/{client}/revoke"],
+  // Papelera (unknown ids: allowed roles get 404, never 403)
+  ["DELETE", `/documents/${randomUUID()}`, "documents.delete", undefined, "/documents/{document}"],
+  ["GET", "/trash", "trash.read"],
+  ["POST", `/trash/${randomUUID()}/restore`, "documents.delete", undefined, "/trash/{document}/restore"],
+  ["DELETE", `/trash/${randomUUID()}`, "trash.purge", undefined, "/trash/{document}"],
 ];
 
 await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {

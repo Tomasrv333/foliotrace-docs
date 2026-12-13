@@ -53,7 +53,7 @@ public static class AgentActions
         new(Move, "Mover un documento a una carpeta", Permission.DocumentsMove, Risk.Medium, "agent.mode.moveDocument",
             ["disabled", "suggest", "confirm"]),
         // Administrative flows only: the chat never runs these, whatever the policy says.
-        new(Delete, "Eliminar un documento", Permission.DocumentsWrite, Risk.High, null, [], InChat: false),
+        new(Delete, "Mover un documento a la papelera", Permission.DocumentsDelete, Risk.High, null, [], InChat: false),
         new(Share, "Cambiar accesos", Permission.RolesAssign, Risk.High, null, [], InChat: false),
         new(Export, "Exportar fuera del espacio", Permission.DocumentsRead, Risk.High, null, [], InChat: false),
         new(Configure, "Cambiar la configuración del agente", Permission.ParametersPublish, Risk.High, null, [], InChat: false),

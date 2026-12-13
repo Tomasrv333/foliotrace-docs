@@ -68,7 +68,7 @@ static partial class SpaceEndpoints
                 return Results.Ok(new
                 {
                     library = new { name = "Biblioteca propia", documents = await tx.Row(
-                        "SELECT count(*)::int FROM document d WHERE NOT EXISTS (SELECT 1 FROM source_item i WHERE i.space=d.space AND i.doc=d.id)",
+                        "SELECT count(*)::int FROM document d WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM source_item i WHERE i.space=d.space AND i.doc=d.id)",
                         r => r.GetInt32(0)) },
                     providers = Providers.All.Values.Select(p => new
                     {
@@ -338,6 +338,10 @@ static partial class SpaceEndpoints
             var result = await db.Space(actor.Space, tx => CommitImport(tx, actor, options, c, request, file, plan, fetched, staged, path => moved = path));
             if (moved is null && File.Exists(staged)) File.Delete(staged); // reused version or refused: bytes not kept
             return result;
+        }
+        catch (DocumentInTrashException)
+        {
+            return InTrash();
         }
         catch (SourceException e)
         {
