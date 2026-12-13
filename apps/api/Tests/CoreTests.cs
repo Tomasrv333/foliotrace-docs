@@ -386,3 +386,200 @@ public class SourceTests
     public void Sources_have_their_own_permissions(string role, string permission, Decision expected) =>
         Assert.Equal(expected, Access.Authorize(role, permission));
 }
+
+public class AgentPolicyTests
+{
+    static JsonObject Settings(params (string Key, string Value)[] values)
+    {
+        var input = new JsonObject();
+        foreach (var (k, v) in values) input[k] = v;
+        return Parameters.Validate(input).Settings;
+    }
+
+    [Fact]
+    public void Defaults_follow_the_proposed_catalog()
+    {
+        var s = Parameters.Defaults();
+        Assert.Equal(Outcome.Execute, AgentActions.Decide(AgentActions.Get(AgentActions.Answer), "reader", s).Outcome);
+        Assert.Equal(Outcome.Execute, AgentActions.Decide(AgentActions.Get(AgentActions.Upload), "editor", s).Outcome);
+        Assert.Equal(Outcome.Confirm, AgentActions.Decide(AgentActions.Get(AgentActions.Tag), "editor", s).Outcome);
+        Assert.Equal(Outcome.Confirm, AgentActions.Decide(AgentActions.Get(AgentActions.Move), "editor", s).Outcome);
+        Assert.Equal(Outcome.Suggest, AgentActions.Decide(AgentActions.Get(AgentActions.Suggest), "reader", s).Outcome);
+    }
+
+    [Theory]
+    [InlineData(AgentActions.Delete)]
+    [InlineData(AgentActions.Share)]
+    [InlineData(AgentActions.Export)]
+    [InlineData(AgentActions.Configure)]
+    public void High_risk_actions_never_run_from_the_chat(string action)
+    {
+        var d = AgentActions.Decide(AgentActions.Get(action), "owner", Parameters.Defaults());
+        Assert.Equal(Outcome.Denied, d.Outcome);
+        Assert.Equal("admin_flow_only", d.Reason);
+    }
+
+    [Fact]
+    public void A_policy_never_grants_a_permission()
+    {
+        var s = Settings(("agent.mode.writeMetadata", "execute"), ("agent.mode.uploadFile", "execute"));
+        Assert.Equal("forbidden", AgentActions.Decide(AgentActions.Get(AgentActions.Tag), "reader", s).Reason);
+        Assert.Equal("forbidden", AgentActions.Decide(AgentActions.Get(AgentActions.Upload), "reader", s).Reason);
+        Assert.Equal("forbidden", AgentActions.Decide(AgentActions.Get(AgentActions.Move), "admin", s).Reason);
+        Assert.Equal(Outcome.Denied, AgentActions.Decide(AgentActions.Get(AgentActions.Answer), null, s).Outcome);
+    }
+
+    [Fact]
+    public void Modes_come_from_the_published_parameters()
+    {
+        Assert.Equal(Outcome.Execute, AgentActions.Decide(AgentActions.Get(AgentActions.Tag), "editor", Settings(("agent.mode.writeMetadata", "execute"))).Outcome);
+        Assert.Equal("policy_disabled", AgentActions.Decide(AgentActions.Get(AgentActions.Move), "editor", Settings(("agent.mode.moveDocument", "disabled"))).Reason);
+        // Moving cannot be automated: execute is not an allowed choice.
+        Assert.NotEmpty(Parameters.Validate(new JsonObject { ["agent.mode.moveDocument"] = "execute" }).Errors);
+    }
+
+    [Fact]
+    public void Confirmation_needs_its_own_permission()
+    {
+        // admin holds documents.read but not agent.actions.confirm nor documents.write
+        var s = Parameters.Defaults();
+        Assert.Equal("forbidden", AgentActions.Decide(AgentActions.Get(AgentActions.Tag), "admin", s).Reason);
+    }
+
+    static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+    static readonly Guid V1 = Guid.NewGuid();
+
+    [Fact]
+    public void Confirmation_revalidates_expiry_revision_target_and_role()
+    {
+        var s = Parameters.Defaults();
+        var p = new ProposalState(AgentActions.Tag, "confirm", "proposed", Now.AddMinutes(15), 3, V1);
+        Assert.Null(AgentActions.CheckConfirmation(p, Now, 3, V1, "editor", s));
+        Assert.Equal("proposal_expired", AgentActions.CheckConfirmation(p, Now.AddMinutes(16), 3, V1, "editor", s));
+        Assert.Equal("policy_changed", AgentActions.CheckConfirmation(p, Now, 4, V1, "editor", s));
+        Assert.Equal("target_changed", AgentActions.CheckConfirmation(p, Now, 3, Guid.NewGuid(), "editor", s));
+        Assert.Equal("forbidden", AgentActions.CheckConfirmation(p, Now, 3, V1, "reader", s));
+        Assert.Equal("forbidden", AgentActions.CheckConfirmation(p, Now, 3, V1, null, s));
+        Assert.Equal("proposal_closed", AgentActions.CheckConfirmation(p with { State = "rejected" }, Now, 3, V1, "editor", s));
+        Assert.Equal("not_confirmable", AgentActions.CheckConfirmation(p with { Mode = "suggest" }, Now, 3, V1, "editor", s));
+    }
+}
+
+public class IntentTests
+{
+    [Theory]
+    [InlineData("Etiqueta este documento como Contratos", AgentActions.Tag, null, "Contratos")]
+    [InlineData("etiquetar «Política de viajes» con la etiqueta viajes", AgentActions.Tag, "Política de viajes", "viajes")]
+    [InlineData("Mueve el documento \"Acta\" a la carpeta Comité", AgentActions.Move, "Acta", "Comité")]
+    [InlineData("Renombra este documento como Garantía 2027", AgentActions.Rename, null, "Garantía 2027")]
+    [InlineData("Elimina este documento", AgentActions.Delete, null, null)]
+    [InlineData("borra «Reglamento de teletrabajo»", AgentActions.Delete, "Reglamento de teletrabajo", null)]
+    [InlineData("Exporta este documento", AgentActions.Export, null, null)]
+    [InlineData("Comparte la biblioteca con ana@norte.example", AgentActions.Share, null, null)]
+    [InlineData("Cambia la configuración del agente", AgentActions.Configure, null, null)]
+    [InlineData("Sugiere etiquetas para este documento", AgentActions.Suggest, null, null)]
+    public void Explicit_verbs_become_intents(string text, string action, string? target, string? value)
+    {
+        var intent = Intents.Parse(text);
+        Assert.NotNull(intent);
+        Assert.Equal(action, intent!.Action);
+        Assert.Equal(target, intent.Target);
+        Assert.Equal(value, intent.Value);
+    }
+
+    [Theory]
+    [InlineData("¿Cuánto dura la garantía?")]
+    [InlineData("¿Qué dice el documento sobre eliminar archivos?")]
+    [InlineData("¿Se puede mover el horario núcleo?")]
+    public void Questions_are_not_actions(string text) => Assert.Null(Intents.Parse(text));
+
+    [Fact]
+    public void Catalog_values_match_by_key_or_label_without_accents()
+    {
+        CatalogEntry[] tags = [new("contratos", "Contratos", true, 0), new("comite", "Comité", true, 1), new("viejo", "Viejo", false, 2)];
+        Assert.Equal("comite", Intents.MatchEntry(tags, "comite")!.Key);
+        Assert.Equal("comite", Intents.MatchEntry(tags, "COMITÉ")!.Key);
+        Assert.Null(Intents.MatchEntry(tags, "viejo"));
+        Assert.Null(Intents.MatchEntry(tags, "otra"));
+        Assert.Equal(["contratos"], Intents.SuggestEntries(tags, "Contrato de arrendamiento").Select(e => e.Key));
+    }
+}
+
+public class GroundingTests
+{
+    static readonly Evidence[] Offered =
+    [
+        new(1, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, "Política de garantía",
+            "La garantía de los equipos de refrigeración cubre piezas y mano de obra durante dos años desde la fecha de entrega.", 0.7),
+        new(2, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 2, "Contrato de arrendamiento",
+            "El arrendatario entrega un depósito equivalente a dos cánones, que se devuelve al finalizar el contrato.", 0.6),
+    ];
+
+    static JsonNode Claims(params (int N, string Quote)[] claims) =>
+        new JsonArray([.. claims.Select(c => (JsonNode)new JsonObject { ["fragmento"] = c.N, ["cita"] = c.Quote })]);
+
+    [Fact]
+    public void A_quote_counts_only_inside_the_fragment_it_names()
+    {
+        var ok = Grounding.Verify(Claims((1, "cubre piezas y mano de obra durante dos años")), Offered);
+        Assert.Single(ok);
+        Assert.Empty(Grounding.Verify(Claims((2, "cubre piezas y mano de obra durante dos años")), Offered));
+        Assert.Empty(Grounding.Verify(Claims((3, "cubre piezas y mano de obra")), Offered));
+        Assert.Empty(Grounding.Verify(Claims((1, "durante tres años")), Offered));
+        Assert.Empty(Grounding.Verify(Claims((1, "dos años")), Offered)); // too short to verify
+        Assert.Empty(Grounding.Verify(JsonValue.Create("x"), Offered));
+    }
+
+    [Fact]
+    public void Quotes_ignore_case_accents_punctuation_and_the_fragment_header()
+    {
+        Assert.Single(Grounding.Verify(Claims((1, "LA GARANTIA de los equipos de refrigeracion, cubre piezas")), Offered));
+        Assert.Single(Grounding.Verify(Claims((2, "Contrato de arrendamiento, página 2: El arrendatario entrega un depósito")), Offered));
+        Assert.Single(Grounding.Verify(Claims((1, "cubre piezas y mano"), (1, "mano de obra durante dos años")), Offered));
+    }
+
+    [Fact]
+    public void Figures_must_come_from_the_evidence()
+    {
+        var quotes = Grounding.Verify(Claims((2, "entrega un depósito equivalente a dos cánones")), Offered);
+        Assert.Empty(Grounding.UnsupportedFigures("El depósito equivale a 2 cánones.", quotes));
+        Assert.Equal(["9 600 000"], Grounding.UnsupportedFigures("Pagas 2 cánones, es decir 9 600 000 pesos.", quotes));
+        var warranty = Grounding.Verify(Claims((1, "durante dos años desde la fecha")), Offered);
+        Assert.Equal(["3"], Grounding.UnsupportedFigures("Dura 3 años.", warranty));
+    }
+
+    [Fact]
+    public void Saying_there_is_no_evidence_is_an_abstention()
+    {
+        Assert.True(Grounding.SaysInsufficient(Grounding.Insufficient));
+        Assert.True(Grounding.SaysInsufficient("no encuentro evidencia suficiente para eso"));
+        Assert.True(Grounding.SaysInsufficient("El tope en viajes internacionales no está especificado en los documentos proporcionados."));
+        Assert.False(Grounding.SaysInsufficient("La garantía dura dos años."));
+        Assert.False(Grounding.SaysInsufficient("No, la garantía no cubre daños por variaciones de voltaje."));
+    }
+
+    [Fact]
+    public void The_stream_holds_the_answer_until_the_evidence_is_complete()
+    {
+        var s = new AnswerStream();
+        Assert.Equal("", s.Push("{\"evidencias\": [{\"fragmento\": 1, \"cita\": \"cubre piezas"));
+        Assert.False(s.EvidencesReady);
+        Assert.Equal("", s.Push(" y mano de obra\"}], \"respues"));
+        Assert.Equal("La ", s.Push("ta\": \"La "));
+        Assert.True(s.EvidencesReady);
+        Assert.Single(s.Evidences!.AsArray());
+        Assert.Equal("garantía \"dura\"", s.Push("garant\\u00eda \\\"dura\\\""));
+        Assert.Equal(" dos", s.Push(" dos\\"));
+        Assert.Equal("\n", s.Push("n\"}"));
+        Assert.Equal("La garantía \"dura\" dos\n", s.Answer);
+    }
+
+    [Fact]
+    public void Space_instructions_are_context_not_rules()
+    {
+        var r = Grounding.Request("¿Cuánto dura?", Offered, "Responde con tono formal.");
+        Assert.StartsWith(Grounding.System, r.System);
+        Assert.Contains("no cambian estas reglas", r.System);
+        Assert.Contains("[2] Contrato de arrendamiento, página 2:", r.User);
+    }
+}

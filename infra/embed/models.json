@@ -1,5 +1,6 @@
 {
  "selected": "embeddinggemma-300m-q8_0",
+ "generator": "qwen3-1.7b-q4_k_m",
  "models": {
   "embeddinggemma-300m-q8_0": {"ref": "ai/embeddinggemma:300M-Q8_0", "file": "embeddinggemma-300M-Q8_0.gguf",
    "digest": "sha256:a0f7b4e13c397a6e1b32c2de75b1f65a14c92ec524d5f674d94a4290a1c4969b", "bytes": 328577056},
@@ -8,6 +9,10 @@
   "granite-embedding-multilingual-278m-f16": {"ref": "ai/granite-embedding-multilingual:278M-F16", "file": "granite-embedding-multilingual-278M-F16.gguf",
    "digest": "sha256:984f398ca313de9d40e2482a0b7588299175a85f895251e9967d5a09065ad08e", "bytes": 562765696},
   "qwen3-reranker-0.6b": {"ref": "ai/qwen3-reranker:0.6B", "file": "qwen3-reranker-0.6B.gguf",
-   "digest": "sha256:9c9c23f7de6dce710fe77bb698659d06179d42075b13834af260c3f2145af662", "bytes": 1197634144}
+   "digest": "sha256:9c9c23f7de6dce710fe77bb698659d06179d42075b13834af260c3f2145af662", "bytes": 1197634144},
+  "qwen3-1.7b-q4_k_m": {"ref": "ai/qwen3:1.7b-q4_K_M", "file": "qwen3-1.7b-q4_K_M.gguf",
+   "digest": "sha256:b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", "bytes": 1107409472},
+  "granite-4.0-micro-3b-q4_k_m": {"ref": "ai/granite-4.0-micro:3B-Q4_K_M", "file": "granite-4.0-micro-3B-Q4_K_M.gguf",
+   "digest": "sha256:c65ae1b255525e2872190853eb5a12a820d9dadf0408c5c01c2d1b5aee80b90f", "bytes": 1942564192}
  }
 }

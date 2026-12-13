@@ -48,6 +48,21 @@ services:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 3s
       retries: 40
+  # H4: local generation for the chat (Qwen3 1.7B, llama.cpp, CPU), same image as embed. Download with
+  # python infra/embed/pull.py --generator. Start with: docker compose --profile embed --profile llm up -d
+  llm:
+    profiles: [llm]
+    build: infra/embed
+    command: ["-m", "/models/qwen3-1.7b-q4_K_M.gguf", "--jinja", "--host", "0.0.0.0", "--port", "8080",
+              "-t", "${FOLIO_LLM_THREADS:-4}", "-c", "${FOLIO_LLM_CONTEXT:-8192}", "--parallel", "${FOLIO_LLM_PARALLEL:-1}"]
+    ports:
+      - 127.0.0.1:${FOLIO_LLM_PORT:-8091}:8080
+    volumes:
+      - ${FOLIO_MODELS_DIR:-./var/models}:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 3s
+      retries: 60
 volumes:
   data:
   objects:

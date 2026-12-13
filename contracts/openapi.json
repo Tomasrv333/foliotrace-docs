@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "FolioTrace",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "H1. /api/app is the browser API: session cookie folio_session (HttpOnly, SameSite=Lax), writes require Origin equal to the web origin. Space routes check membership and the listed permission (x-permission) before touching data: 404 for non-members, 403 for members without the permission."
  },
  "paths": {
@@ -923,6 +923,15 @@
        "type": "string"
       },
       "description": "library for the own library, or a connection id"
+     },
+     {
+      "name": "tag",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "H4: only documents with this tag (catalog key)"
      }
     ]
    }
@@ -2106,6 +2115,416 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/conversations": {
+   "get": {
+    "operationId": "listConversations",
+    "responses": {
+     "200": {
+      "description": "Conversations of the caller in this space (private to their owner)"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createConversation",
+    "responses": {
+     "201": {
+      "description": "Conversation created"
+     },
+     "422": {
+      "description": "invalid_title",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConversationRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/app/spaces/{space}/conversations/{conversation}": {
+   "get": {
+    "operationId": "getConversation",
+    "responses": {
+     "200": {
+      "description": "Messages with their citations and action proposals; survives a refresh"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/conversations/{conversation}/messages": {
+   "post": {
+    "operationId": "postMessage",
+    "responses": {
+     "202": {
+      "description": "Question stored and answer started. Returns message, reply and the events URL"
+     },
+     "409": {
+      "description": "upload_empty",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_message, invalid_scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/app/spaces/{space}/conversations/{conversation}/messages/{message}/events": {
+   "get": {
+    "operationId": "messageEvents",
+    "responses": {
+     "200": {
+      "description": "text/event-stream. Events: message.started, message.delta, citation.added, navigation.suggested (open_citation with citationId), action.proposed, action.executed, action.denied, message.completed, message.failed. Each event has an id; reconnect with Last-Event-ID or ?after. Session and membership are re-checked before each event; on revocation the stream ends and chat.stream_revoked is audited."
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "Last-Event-ID",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/chat/citations/{citation}": {
+   "get": {
+    "operationId": "chatCitation",
+    "responses": {
+     "200": {
+      "description": "Resolves a chat citation to its version, page, region and verified quote, after re-checking access"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/agent/policy": {
+   "get": {
+    "operationId": "agentPolicy",
+    "responses": {
+     "200": {
+      "description": "Action catalog with the decision for the caller under the published parameters"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/actions/{proposal}/confirm": {
+   "post": {
+    "operationId": "confirmAction",
+    "responses": {
+     "200": {
+      "description": "Executed (or the earlier result when already executed). Re-validates expiry, parameter revision, target version, permissions and policy"
+     },
+     "409": {
+      "description": "policy_changed, target_changed, proposal_closed, not_confirmable, unknown_tag, unknown_folder",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "proposal_expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "agent.actions.confirm",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/actions/{proposal}/reject": {
+   "post": {
+    "operationId": "rejectAction",
+    "responses": {
+     "200": {
+      "description": "Proposal rejected"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -2808,6 +3227,68 @@
      },
      "provenance": {
       "$ref": "#/components/schemas/Provenance"
+     }
+    }
+   },
+   "ConversationRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 120
+     }
+    }
+   },
+   "ChatScope": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "space",
+       "source",
+       "documents"
+      ]
+     },
+     "source": {
+      "type": "string",
+      "description": "library or a connection id"
+     },
+     "documents": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    }
+   },
+   "ChatRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "scope": {
+      "$ref": "#/components/schemas/ChatScope"
+     },
+     "attachments": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "Upload sessions with their bytes received; the upload.file policy decides whether they are completed"
+     },
+     "request": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Idempotency key"
      }
     }
    }

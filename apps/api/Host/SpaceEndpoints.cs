@@ -57,6 +57,7 @@ static partial class SpaceEndpoints
         MapParameters(s);
         MapLibrary(s);
         MapSources(s);
+        MapChat(s);
         s.MapGet("/audit", (HttpContext http, Db db, int? limit) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT e.id, e.at, e.actor, a.email, e.action, e.target, e.detail::text FROM audit_event e " +
             "LEFT JOIN account a ON a.id=e.actor ORDER BY e.id DESC LIMIT @l",
@@ -305,29 +306,32 @@ static partial class SpaceEndpoints
 
         // Rows show the active (ready) revision and the state of the latest one, so an import in
         // progress or failed is visible. Documents whose only version was rejected are hidden.
-        s.MapGet("/documents", (HttpContext http, Db db, string? source) =>
+        s.MapGet("/documents", (HttpContext http, Db db, string? source, string? tag) =>
         {
             if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Task.FromResult(Invalid("invalid_source"));
             return db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT d.id, d.title, d.active_version, av.label, av.created_at, " +
             "(SELECT count(*)::int FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected'), " +
             "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error, coalesce(av.format, lv.format), lv.format, " +
-            OriginColumns + " FROM document d LEFT JOIN document_version av ON av.space=d.space AND av.doc=d.id AND av.id=d.active_version " +
+            OriginColumns + ", d.folder, (SELECT coalesce(array_agg(t.tag ORDER BY t.tag), '{}') FROM document_tag t WHERE t.space=d.space AND t.doc=d.id) " +
+            "FROM document d LEFT JOIN document_version av ON av.space=d.space AND av.doc=d.id AND av.id=d.active_version " +
             "LEFT JOIN LATERAL (SELECT id, label, state, created_at, format FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
             "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
             "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
-            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL " + OriginFilter + " ORDER BY d.title, d.id",
+            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL " + OriginFilter +
+            "AND (@tag::text IS NULL OR EXISTS (SELECT 1 FROM document_tag t WHERE t.space=d.space AND t.doc=d.id AND t.tag=@tag::text)) ORDER BY d.title, d.id",
             r => new
             {
                 id = r.GetGuid(0), title = r.GetString(1), activeVersion = r.GuidOrNull(2), label = r.StringOrNull(3),
                 updatedAt = r.TimeOrNull(4) ?? r.TimeOrNull(9), versions = r.GetInt32(5), source = r.StringOrNull(OriginAt + 2) ?? "Biblioteca propia",
                 format = r.GetString(13), origin = Origin(r, OriginAt),
+                folder = r.StringOrNull(OriginAt + OriginColumnsCount), tags = r.GetFieldValue<string[]>(OriginAt + OriginColumnsCount + 1),
                 latest = new
                 {
                     version = r.GetGuid(6), label = r.StringOrNull(7), state = r.GetString(8),
                     job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12), format = r.GetString(14),
                 },
-            }, ("src", source))));
+            }, ("src", source), ("tag", tag))));
         })
             .Require(Permission.DocumentsRead);
 

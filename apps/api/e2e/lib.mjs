@@ -136,3 +136,72 @@ export function rezip(buf, name, data) {
   return Buffer.concat([...locals, cd, end]);
 }
 
+
+/**
+ * Reads a server-sent event stream (H4 chat). Stops at message.completed or message.failed, when
+ * `until` returns true, or when the server closes the stream. onEvent may await (e.g. to revoke).
+ */
+export async function readEvents(client, path, { lastEventId, until = () => false, onEvent, timeout = 240000 } = {}) {
+  const headers = { accept: "text/event-stream" };
+  if (lastEventId !== undefined) headers["last-event-id"] = String(lastEventId);
+  const res = await client.raw(API + path, { headers, signal: AbortSignal.timeout(timeout) });
+  if (res.status !== 200) return { status: res.status, events: [], closed: true, terminal: false };
+  assert.match(res.headers.get("content-type"), /text\/event-stream/);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const events = [];
+  let buffer = "", terminal = false, stopped = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const e = {};
+      for (const line of block.split("\n")) {
+        const i = line.indexOf(":");
+        const [k, v] = [line.slice(0, i), line.slice(i + 1).trimStart()];
+        if (k === "id") e.id = Number(v);
+        else if (k === "event") e.type = v;
+        else if (k === "data") e.data = JSON.parse(v);
+      }
+      events.push(e);
+      if (onEvent) await onEvent(e, events);
+      if (e.type === "message.completed" || e.type === "message.failed") terminal = true;
+      if (terminal || until(e, events)) { stopped = true; break; }
+    }
+    if (stopped) { await reader.cancel().catch(() => {}); break; }
+  }
+  return { status: 200, events, terminal, closed: !stopped };
+}
+
+/** Waits for an ingestion job to finish. */
+export async function waitJob(client, space, job, timeout = 180000) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    const r = await client.get(`/spaces/${space}/jobs/${job}`);
+    if (["done", "error", "revoked"].includes(r.data.state)) return r.data;
+    assert(Date.now() < until, `job ${job} still ${r.data.state}`);
+    await new Promise((res) => setTimeout(res, 300));
+  }
+}
+
+/** Upload session with its bytes received (not completed). */
+export async function stage(client, space, bytes, filename, extra = {}) {
+  const s = await client.call("POST", `/spaces/${space}/uploads`, { filename, size: bytes.length, ...extra });
+  assert.equal(s.status, 201, JSON.stringify(s.data));
+  const put = await client.put(new URL(s.data.url, API).pathname.replace("/api/app", ""), bytes, s.data.headers.contentType);
+  assert.equal(put.status, 200, JSON.stringify(put.data));
+  return s.data;
+}
+
+/** Uploads through the library and waits until the version is ready. */
+export async function upload(client, space, bytes, filename, extra = {}) {
+  const s = await stage(client, space, bytes, filename, extra);
+  const done = await client.call("POST", `/spaces/${space}/uploads/${s.upload}/complete`);
+  assert.equal(done.status, 202, JSON.stringify(done.data));
+  if (done.data.job) assert.equal((await waitJob(client, space, done.data.job)).state, "done");
+  return done.data;
+}
