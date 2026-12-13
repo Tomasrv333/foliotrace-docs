@@ -183,18 +183,21 @@ static partial class SpaceEndpoints
             db.Space(http.Actor().Space, async tx =>
             {
                 var row = await tx.Row(
-                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, v.format, c.quote, c.n, c.message " +
+                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, v.format, c.quote, c.n, c.message, " +
+                    OriginColumns + ", (SELECT (i.result->'provenance')::text FROM source_import i WHERE i.space=f.space AND i.doc=f.doc " +
+                    "AND i.version=f.version ORDER BY i.created_at LIMIT 1) " +
                     "FROM chat_citation c JOIN chat_message m ON m.space=c.space AND m.id=c.message " +
                     "JOIN conversation cv ON cv.space=m.space AND cv.id=m.conversation " +
                     "JOIN fragment f ON f.space=c.space AND f.doc=c.doc AND f.version=c.version AND f.id=c.fragment " +
                     "JOIN document d ON d.space=f.space AND d.id=f.doc JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    "WHERE c.id=@c AND cv.owner=@a AND v.state='ready'",
+                    OriginJoin + "WHERE c.id=@c AND cv.owner=@a AND v.state='ready'",
                     r => new
                     {
                         id = citation, n = r.GetInt32(11), message = r.GetGuid(12),
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
                         pageSize = JsonNode.Parse(r.GetString(5))!["pageSize"], text = r.GetString(6), title = r.GetString(7),
-                        label = r.StringOrNull(8), format = r.GetString(9), quote = r.GetString(10),
+                        label = r.StringOrNull(8), format = r.GetString(9), quote = r.GetString(10), origin = Origin(r, 13),
+                        provenance = r.StringOrNull(13 + OriginColumnsCount) is { } p ? JsonNode.Parse(p) : null,
                         file = $"/api/app/spaces/{r.GetGuid(0)}/documents/{r.GetGuid(1)}/versions/{r.GetGuid(2)}/file",
                         view = r.GetString(9) == "xlsx" ? null
                             : $"/api/app/spaces/{r.GetGuid(0)}/documents/{r.GetGuid(1)}/versions/{r.GetGuid(2)}/view?page={r.GetInt32(4)}",

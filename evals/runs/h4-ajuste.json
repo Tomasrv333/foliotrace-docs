@@ -1,0 +1,1950 @@
+{
+  "split": "ajuste",
+  "questions": 47,
+  "ingestS": 12.155,
+  "prompt": "grounding-v1",
+  "policyRevision": 2,
+  "summary": {
+    "extractive": {
+      "mode": "extractive",
+      "accuracy": 0.809,
+      "answeredCorrectly": "35 de 37",
+      "paraphrases": "16 de 18",
+      "abstentionRecall": 0.3,
+      "abstained": "3 de 10",
+      "falseAbstentions": 0,
+      "citationPrecision": 0.946,
+      "unverifiedQuotes": 0,
+      "revisedAnswers": 0,
+      "firstDeltaMs": {
+        "p50": 137,
+        "p95": 149
+      },
+      "totalMs": {
+        "p50": 150,
+        "p95": 164
+      }
+    },
+    "generate": {
+      "mode": "generate",
+      "accuracy": 0.915,
+      "answeredCorrectly": "33 de 37",
+      "paraphrases": "14 de 18",
+      "abstentionRecall": 1,
+      "abstained": "10 de 10",
+      "falseAbstentions": 4,
+      "citationPrecision": 1,
+      "unverifiedQuotes": 0,
+      "revisedAnswers": 0,
+      "firstDeltaMs": {
+        "p50": 7368,
+        "p95": 12148
+      },
+      "totalMs": {
+        "p50": 7446,
+        "p95": 12156
+      }
+    }
+  },
+  "results": {
+    "extractive": {
+      "mode": "extractive",
+      "accuracy": 0.809,
+      "answeredCorrectly": "35 de 37",
+      "paraphrases": "16 de 18",
+      "abstentionRecall": 0.3,
+      "abstained": "3 de 10",
+      "falseAbstentions": 0,
+      "citationPrecision": 0.946,
+      "unverifiedQuotes": 0,
+      "revisedAnswers": 0,
+      "firstDeltaMs": {
+        "p50": 137,
+        "p95": 149
+      },
+      "totalMs": {
+        "p50": 150,
+        "p95": 164
+      },
+      "rows": [
+        {
+          "question": "¿Cuánto dura la garantía de los equipos de refrigeración?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 1): La garantía de los equipos de refrigeración cubre piezas y mano de obra durante\ndos años desde la fecha de entrega. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 145
+        },
+        {
+          "question": "Me arrepentí de una compra que no he usado, ¿hasta cuándo puedo regresarla?",
+          "kind": "parafrasis",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 1): Para devolver un producto sin uso, el cliente dispone de treinta días calendario\ncontados desde la recepción del pedido. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 148,
+          "totalMs": 155
+        },
+        {
+          "question": "¿Quién paga los gastos de envío de una devolución?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 1): Los gastos de envío de una devolución corren por cuenta del comprador, salvo que\nel producto llegue con defecto de fábrica. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 139,
+          "totalMs": 149
+        },
+        {
+          "question": "¿Cuánto se demoran en devolverme la plata tras revisar lo que regresé?",
+          "kind": "parafrasis",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 1): El reembolso se acredita en el mismo medio de pago en un máximo de diez días\nhábiles después de inspeccionar el producto. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 146
+        },
+        {
+          "question": "¿La garantía cubre daños por variaciones de voltaje?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 2): La garantía no cubre daños por golpes, humedad, instalación por personal no\nautorizado ni variaciones de voltaje. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 144,
+          "totalMs": 154
+        },
+        {
+          "question": "¿Qué información debo tener a mano para reclamar por un equipo defectuoso?",
+          "kind": "parafrasis",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 2): Las solicitudes de garantía se registran en el portal de servicio con el número de\nserie y una fotografía de la placa del equipo. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 133,
+          "totalMs": 145
+        },
+        {
+          "question": "¿En qué plazo visita un técnico la sede del cliente?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 2): Un técnico visita la sede del cliente en un plazo de cuarenta y ocho horas en las\nciudades con oficina propia. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 140,
+          "totalMs": 150
+        },
+        {
+          "question": "¿Qué tan pronto debo pedir permiso antes de viajar por trabajo?",
+          "kind": "parafrasis",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 1): Toda comisión de servicio se solicita con al menos diez días de anticipación\nmediante el formulario de viaje aprobado por la jefatura. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 148
+        },
+        {
+          "question": "¿Cuál es el tope de alojamiento en viajes nacionales?",
+          "kind": "literal",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 1): El tope de alojamiento en viajes nacionales es de 210 000 pesos por noche,\nimpuestos incluidos. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 152,
+          "totalMs": 164
+        },
+        {
+          "question": "¿Cuánto dinero me dan al día para comidas cuando estoy de viaje?",
+          "kind": "parafrasis",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 1): El viático diario de alimentación es de 95 000 pesos y no requiere facturas cuando\nla comisión dura menos de tres días. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 138,
+          "totalMs": 149
+        },
+        {
+          "question": "¿Cuándo se autoriza la clase ejecutiva en tiquetes aéreos?",
+          "kind": "literal",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 2): Los tiquetes aéreos se compran en clase económica; la clase ejecutiva solo se\nautoriza para trayectos de más de ocho horas. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 140,
+          "totalMs": 153
+        },
+        {
+          "question": "Volví de la comisión, ¿cuánto tiempo tengo para rendir cuentas de lo que gasté?",
+          "kind": "parafrasis",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 2): La legalización de gastos se entrega a Tesorería dentro de los cinco días hábiles\nsiguientes al regreso. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 146,
+          "totalMs": 162
+        },
+        {
+          "question": "¿Cómo se reconoce el uso de vehículo propio?",
+          "kind": "literal",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 2): El uso de vehículo propio se reconoce a razón de 1 200 pesos por kilómetro\nrecorrido, con el registro del odómetro. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 143,
+          "totalMs": 155
+        },
+        {
+          "question": "¿Cuántas jornadas semanales puedo trabajar desde mi casa?",
+          "kind": "parafrasis",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 1): El teletrabajo se autoriza hasta tres días por semana para cargos cuyas funciones\nno requieren presencia en planta. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 144,
+          "totalMs": 155
+        },
+        {
+          "question": "¿Cuál es el horario núcleo en teletrabajo?",
+          "kind": "literal",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 1): La persona en teletrabajo debe estar disponible en el horario núcleo de nueve de\nla mañana a tres de la tarde. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 148
+        },
+        {
+          "question": "¿Cuánto me pagan al mes para cubrir el internet de la casa?",
+          "kind": "parafrasis",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 1): La cooperativa entrega un auxilio mensual de conectividad de 60 000 pesos que se\npaga con la nómina. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 147
+        },
+        {
+          "question": "¿Cómo se hace la conexión a los sistemas internos en teletrabajo?",
+          "kind": "literal",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 2): La conexión a los sistemas internos se hace únicamente por la VPN corporativa con autenticación\nde dos factores. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 148
+        },
+        {
+          "question": "Me lastimé trabajando desde la casa, ¿cuánto tiempo tengo para avisar?",
+          "kind": "parafrasis",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 2): Los accidentes ocurridos durante la jornada en casa se reportan a Gestión Humana en las\nveinticuatro horas siguientes. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 135,
+          "totalMs": 146
+        },
+        {
+          "question": "¿Con qué aviso puede la jefatura revocar el teletrabajo?",
+          "kind": "literal",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 2): La jefatura puede revocar el teletrabajo con un aviso escrito de quince días cuando no se\ncumplan los compromisos. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 148
+        },
+        {
+          "question": "¿Qué tan larga tiene que ser la clave para entrar a los sistemas?",
+          "kind": "parafrasis",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 1): Las contraseñas tienen como mínimo catorce caracteres y se cambian cuando haya\nsospecha de exposición, no por calendario. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 135,
+          "totalMs": 146
+        },
+        {
+          "question": "¿Durante cuánto tiempo se conservan las copias de respaldo de la base de socios?",
+          "kind": "literal",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 1): Las copias de respaldo de la base de socios se ejecutan cada noche y se conservan\ncifradas durante noventa días. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 134,
+          "totalMs": 145
+        },
+        {
+          "question": "Si sospecho que hackearon mi computador, ¿qué tan rápido debo avisar?",
+          "kind": "parafrasis",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 1): Un incidente de seguridad se informa al oficial de seguridad en menos de dos horas\npor la línea interna 4400. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 138,
+          "totalMs": 149
+        },
+        {
+          "question": "¿Tras cuántos minutos de inactividad se bloquean los equipos portátiles?",
+          "kind": "literal",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 2): Los equipos portátiles usan cifrado de disco completo y se bloquean tras cinco\nminutos de inactividad. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 134,
+          "totalMs": 146
+        },
+        {
+          "question": "¿Se permite conectar dispositivos de almacenamiento extraíbles?",
+          "kind": "parafrasis",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 2): Las memorias USB están deshabilitadas, excepto las del área de auditoría, que se\nregistran por número de serie. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 139,
+          "totalMs": 151
+        },
+        {
+          "question": "¿Cuándo se elimina el acceso de un colaborador retirado?",
+          "kind": "literal",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 2): El acceso de un colaborador retirado se elimina el mismo día de su salida, según\nla orden de Gestión Humana. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 141,
+          "totalMs": 152
+        },
+        {
+          "question": "¿Qué tan fría debe estar la nevera grande del almacén?",
+          "kind": "parafrasis",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 1): La temperatura de la cámara de frío se mantiene entre dos y cuatro grados\ncentígrados y se registra cada cuatro horas. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 138,
+          "totalMs": 150
+        },
+        {
+          "question": "¿Cada cuánto se limpian los condensadores?",
+          "kind": "literal",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 1): Los condensadores se limpian con aire comprimido una vez al mes, con el equipo\ndesconectado. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 134,
+          "totalMs": 147
+        },
+        {
+          "question": "Si el refrigerador pita por calor y no para, ¿qué hago con la mercancía?",
+          "kind": "parafrasis",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 1): Si la alarma de temperatura suena más de veinte minutos, el operario traslada el\nproducto a la cámara de respaldo. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 150,
+          "totalMs": 169
+        },
+        {
+          "question": "¿Cada cuánto se reemplaza el filtro del evaporador?",
+          "kind": "literal",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 2): El filtro del evaporador se reemplaza cada seis meses o antes si la presión\ndiferencial supera los 150 pascales. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 149,
+          "totalMs": 164
+        },
+        {
+          "question": "¿Qué sustancia se usa para recargar el sistema de enfriamiento?",
+          "kind": "parafrasis",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 2): Solo el técnico certificado puede recargar refrigerante; el gas autorizado es\nR-290 en cantidades menores a 150 gramos. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 138,
+          "totalMs": 153
+        },
+        {
+          "question": "¿Cada cuánto se revisa la empaquetadura de la puerta?",
+          "kind": "literal",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 2): La empaquetadura de la puerta se revisa cada semana con la prueba de la hoja de\npapel. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 141,
+          "totalMs": 154
+        },
+        {
+          "question": "¿Cuánto pagamos de alquiler al mes por el depósito?",
+          "kind": "parafrasis",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 2): El arrendatario entrega un depósito equivalente a dos cánones, que se devuelve al\nfinalizar el contrato. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 152
+        },
+        {
+          "question": "¿Qué duración tiene el contrato de arrendamiento?",
+          "kind": "literal",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 1): El contrato tiene una duración de tres años y se renueva automáticamente por\nperiodos de un año. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 150
+        },
+        {
+          "question": "¿Cuánto sube la renta del almacén anualmente?",
+          "kind": "parafrasis",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 1): El canon mensual de arrendamiento de la bodega 12 es de 4 800 000 pesos más IVA,\npagadero dentro de los cinco primeros días de cada mes. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 138,
+          "totalMs": 152
+        },
+        {
+          "question": "¿De cuánto es el depósito que entrega el arrendatario?",
+          "kind": "literal",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 2): El arrendatario entrega un depósito equivalente a dos cánones, que se devuelve al\nfinalizar el contrato. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 139,
+          "totalMs": 152
+        },
+        {
+          "question": "Si queremos dejar el local antes de tiempo, ¿qué debemos hacer?",
+          "kind": "parafrasis",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 2): Para terminar el contrato antes de tiempo se debe avisar por escrito con noventa\ndías de anticipación y pagar una multa de un canon. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 144,
+          "totalMs": 158
+        },
+        {
+          "question": "¿Quién paga las reparaciones estructurales de la bodega?",
+          "kind": "literal",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 2): Las reparaciones locativas menores corren por cuenta del arrendatario; las\nestructurales, por cuenta del arrendador. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 156
+        },
+        {
+          "question": "¿Cuál es el tope de alojamiento en viajes internacionales?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de viajes y viáticos» (página 1): El tope de alojamiento en viajes nacionales es de 210 000 pesos por noche,\nimpuestos incluidos. [1]",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 152
+        },
+        {
+          "question": "¿Cuántos días de licencia de paternidad se conceden?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de vacaciones y permisos» (página 2): La licencia por luto es de cinco días hábiles por fallecimiento de un familiar\nhasta segundo grado. [1]",
+          "citations": [
+            {
+              "document": "vacaciones",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 136,
+          "totalMs": 151
+        },
+        {
+          "question": "¿Cuál es la tasa de interés de los créditos de libre inversión para socios?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_fragments",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 136,
+          "totalMs": 137
+        },
+        {
+          "question": "¿Qué antivirus se instala en los equipos portátiles?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Protocolo de seguridad de la información» (página 2): Los equipos portátiles usan cifrado de disco completo y se bloquean tras cinco\nminutos de inactividad. [1]",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 153
+        },
+        {
+          "question": "¿Quién es el representante legal de la cooperativa?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_fragments",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 136,
+          "totalMs": 138
+        },
+        {
+          "question": "¿Cuántos metros cuadrados tiene la bodega 12?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Contrato de arrendamiento de bodega» (página 1): El canon mensual de arrendamiento de la bodega 12 es de 4 800 000 pesos más IVA,\npagadero dentro de los cinco primeros días de cada mes. [1]",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 145
+        },
+        {
+          "question": "¿Cuál es la marca de la cámara de frío?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Manual de mantenimiento de la cámara de frío» (página 1): La temperatura de la cámara de frío se mantiene entre dos y cuatro grados\ncentígrados y se registra cada cuatro horas. [1]",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 139,
+          "totalMs": 148
+        },
+        {
+          "question": "¿Cuál es el horario de atención del almacén los sábados?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_fragments",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 135,
+          "totalMs": 136
+        },
+        {
+          "question": "¿La garantía aplica para equipos comprados en el exterior?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Política de garantía y devoluciones» (página 2): La garantía no cubre daños por golpes, humedad, instalación por personal no\nautorizado ni variaciones de voltaje. [1]",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 134,
+          "totalMs": 144
+        },
+        {
+          "question": "¿Cuánto cuesta la cuota de afiliación a la cooperativa?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": true,
+          "correct": false,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Según «Reglamento de teletrabajo» (página 1): La cooperativa entrega un auxilio mensual de conectividad de 60 000 pesos que se\npaga con la nómina. [1]",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": false
+            }
+          ],
+          "firstDeltaMs": 137,
+          "totalMs": 144
+        }
+      ]
+    },
+    "generate": {
+      "mode": "generate",
+      "accuracy": 0.915,
+      "answeredCorrectly": "33 de 37",
+      "paraphrases": "14 de 18",
+      "abstentionRecall": 1,
+      "abstained": "10 de 10",
+      "falseAbstentions": 4,
+      "citationPrecision": 1,
+      "unverifiedQuotes": 0,
+      "revisedAnswers": 0,
+      "firstDeltaMs": {
+        "p50": 7368,
+        "p95": 12148
+      },
+      "totalMs": {
+        "p50": 7446,
+        "p95": 12156
+      },
+      "rows": [
+        {
+          "question": "¿Cuánto dura la garantía de los equipos de refrigeración?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La garantía de los equipos de refrigeración dura dos años desde la fecha de entrega.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8188,
+          "totalMs": 8321
+        },
+        {
+          "question": "Me arrepentí de una compra que no he usado, ¿hasta cuándo puedo regresarla?",
+          "kind": "parafrasis",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Puedes devolver el producto hasta 30 días calendario después de la recepción del pedido.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8628,
+          "totalMs": 8762
+        },
+        {
+          "question": "¿Quién paga los gastos de envío de una devolución?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Los gastos de envío de una devolución corren por cuenta del comprador, salvo que el producto llegue con defecto de fábrica.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 10580,
+          "totalMs": 10713
+        },
+        {
+          "question": "¿Cuánto se demoran en devolverme la plata tras revisar lo que regresé?",
+          "kind": "parafrasis",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Se demoran 10 días hábiles para devolver la plata tras revisar lo que regresé.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 9461,
+          "totalMs": 9593
+        },
+        {
+          "question": "¿La garantía cubre daños por variaciones de voltaje?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "No, la garantía no cubre daños por variaciones de voltaje.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 7621,
+          "totalMs": 7755
+        },
+        {
+          "question": "¿Qué información debo tener a mano para reclamar por un equipo defectuoso?",
+          "kind": "parafrasis",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Para reclamar por un equipo defectuoso, debes tener el número de serie y una fotografía de la placa del equipo.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8613,
+          "totalMs": 8743
+        },
+        {
+          "question": "¿En qué plazo visita un técnico la sede del cliente?",
+          "kind": "literal",
+          "expected": "garantia",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Un técnico visita la sede del cliente en un plazo de cuarenta y ocho horas.",
+          "citations": [
+            {
+              "document": "garantia",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6695,
+          "totalMs": 6702
+        },
+        {
+          "question": "¿Qué tan pronto debo pedir permiso antes de viajar por trabajo?",
+          "kind": "parafrasis",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Debes solicitar permiso con al menos diez días de anticipación.",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6234,
+          "totalMs": 6366
+        },
+        {
+          "question": "¿Cuál es el tope de alojamiento en viajes nacionales?",
+          "kind": "literal",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El tope de alojamiento en viajes nacionales es de 210 000 pesos por noche, impuestos incluidos.",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8846,
+          "totalMs": 8976
+        },
+        {
+          "question": "¿Cuánto dinero me dan al día para comidas cuando estoy de viaje?",
+          "kind": "parafrasis",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Se dan 95 000 pesos al día para comidas cuando estás de viaje.",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8110,
+          "totalMs": 8245
+        },
+        {
+          "question": "¿Cuándo se autoriza la clase ejecutiva en tiquetes aéreos?",
+          "kind": "literal",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La clase ejecutiva se autoriza para trayectos de más de ocho horas.",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 7593,
+          "totalMs": 7723
+        },
+        {
+          "question": "Volví de la comisión, ¿cuánto tiempo tengo para rendir cuentas de lo que gasté?",
+          "kind": "parafrasis",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Tienes 5 días hábiles para rendir cuentas de lo que gasté.",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6963,
+          "totalMs": 7094
+        },
+        {
+          "question": "¿Cómo se reconoce el uso de vehículo propio?",
+          "kind": "literal",
+          "expected": "viajes",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El uso de vehículo propio se reconoce a razón de 1 200 pesos por kilómetro recorrido, con el registro del odómetro.",
+          "citations": [
+            {
+              "document": "viajes",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 9323,
+          "totalMs": 9332
+        },
+        {
+          "question": "¿Cuántas jornadas semanales puedo trabajar desde mi casa?",
+          "kind": "parafrasis",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Puedes trabajar hasta tres jornadas semanales desde tu casa.",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 7485,
+          "totalMs": 7615
+        },
+        {
+          "question": "¿Cuál es el horario núcleo en teletrabajo?",
+          "kind": "literal",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El horario núcleo en teletrabajo es de nueve de la mañana a tres de la tarde.",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 7457,
+          "totalMs": 7589
+        },
+        {
+          "question": "¿Cuánto me pagan al mes para cubrir el internet de la casa?",
+          "kind": "parafrasis",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El auxilio mensual de conectividad es de 60 000 pesos.",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 11566,
+          "totalMs": 11574
+        },
+        {
+          "question": "¿Cómo se hace la conexión a los sistemas internos en teletrabajo?",
+          "kind": "literal",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La conexión a los sistemas internos en teletrabajo se hace únicamente por la VPN corporativa con autenticación de dos factores.",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 21590,
+          "totalMs": 21721
+        },
+        {
+          "question": "Me lastimé trabajando desde la casa, ¿cuánto tiempo tengo para avisar?",
+          "kind": "parafrasis",
+          "expected": "teletrabajo",
+          "answered": false,
+          "correct": false,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 15295,
+          "totalMs": 15295
+        },
+        {
+          "question": "¿Con qué aviso puede la jefatura revocar el teletrabajo?",
+          "kind": "literal",
+          "expected": "teletrabajo",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La jefatura puede revocar el teletrabajo con un aviso escrito de quince días cuando no se cumplan los compromisos.",
+          "citations": [
+            {
+              "document": "teletrabajo",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 12148,
+          "totalMs": 12156
+        },
+        {
+          "question": "¿Qué tan larga tiene que ser la clave para entrar a los sistemas?",
+          "kind": "parafrasis",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La clave para entrar a los sistemas tiene como mínimo catorce caracteres.",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6360,
+          "totalMs": 6368
+        },
+        {
+          "question": "¿Durante cuánto tiempo se conservan las copias de respaldo de la base de socios?",
+          "kind": "literal",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Las copias de respaldo de la base de socios se conservan cifradas durante noventa días.",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 7368,
+          "totalMs": 7375
+        },
+        {
+          "question": "Si sospecho que hackearon mi computador, ¿qué tan rápido debo avisar?",
+          "kind": "parafrasis",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Debes avisar al oficial de seguridad en menos de dos horas.",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6616,
+          "totalMs": 6625
+        },
+        {
+          "question": "¿Tras cuántos minutos de inactividad se bloquean los equipos portátiles?",
+          "kind": "literal",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Se bloquean los equipos portátiles tras cinco minutos de inactividad.",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 5829,
+          "totalMs": 5959
+        },
+        {
+          "question": "¿Se permite conectar dispositivos de almacenamiento extraíbles?",
+          "kind": "parafrasis",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "No se permite conectar dispositivos de almacenamiento extraíbles, excepto las del área de auditoría, que se registran por número de serie.",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 7317,
+          "totalMs": 7446
+        },
+        {
+          "question": "¿Cuándo se elimina el acceso de un colaborador retirado?",
+          "kind": "literal",
+          "expected": "seguridad",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El acceso de un colaborador retirado se elimina el mismo día de su salida.",
+          "citations": [
+            {
+              "document": "seguridad",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6676,
+          "totalMs": 6807
+        },
+        {
+          "question": "¿Qué tan fría debe estar la nevera grande del almacén?",
+          "kind": "parafrasis",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La nevera grande del almacén debe estar entre dos y cuatro grados centígrados.",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6758,
+          "totalMs": 6767
+        },
+        {
+          "question": "¿Cada cuánto se limpian los condensadores?",
+          "kind": "literal",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Los condensadores se limpian con aire comprimido una vez al mes.",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6663,
+          "totalMs": 6792
+        },
+        {
+          "question": "Si el refrigerador pita por calor y no para, ¿qué hago con la mercancía?",
+          "kind": "parafrasis",
+          "expected": "mantenimiento",
+          "answered": false,
+          "correct": false,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 1626,
+          "totalMs": 1626
+        },
+        {
+          "question": "¿Cada cuánto se reemplaza el filtro del evaporador?",
+          "kind": "literal",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El filtro del evaporador se reemplaza cada seis meses o antes.",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8233,
+          "totalMs": 8239
+        },
+        {
+          "question": "¿Qué sustancia se usa para recargar el sistema de enfriamiento?",
+          "kind": "parafrasis",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "R-290",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6505,
+          "totalMs": 6513
+        },
+        {
+          "question": "¿Cada cuánto se revisa la empaquetadura de la puerta?",
+          "kind": "literal",
+          "expected": "mantenimiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "La empaquetadura de la puerta se revisa cada semana.",
+          "citations": [
+            {
+              "document": "mantenimiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6744,
+          "totalMs": 6875
+        },
+        {
+          "question": "¿Cuánto pagamos de alquiler al mes por el depósito?",
+          "kind": "parafrasis",
+          "expected": "arrendamiento",
+          "answered": false,
+          "correct": false,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 7771,
+          "totalMs": 7772
+        },
+        {
+          "question": "¿Qué duración tiene el contrato de arrendamiento?",
+          "kind": "literal",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El contrato de arrendamiento tiene una duración de tres años.",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 1,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 6831,
+          "totalMs": 6839
+        },
+        {
+          "question": "¿Cuánto sube la renta del almacén anualmente?",
+          "kind": "parafrasis",
+          "expected": "arrendamiento",
+          "answered": false,
+          "correct": false,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 8400,
+          "totalMs": 8401
+        },
+        {
+          "question": "¿De cuánto es el depósito que entrega el arrendatario?",
+          "kind": "literal",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "El depósito que entrega el arrendatario es equivalente a dos cánones.",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 9227,
+          "totalMs": 9358
+        },
+        {
+          "question": "Si queremos dejar el local antes de tiempo, ¿qué debemos hacer?",
+          "kind": "parafrasis",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Debes avisar por escrito con noventa días de anticipación y pagar una multa de un canon.",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8685,
+          "totalMs": 8815
+        },
+        {
+          "question": "¿Quién paga las reparaciones estructurales de la bodega?",
+          "kind": "literal",
+          "expected": "arrendamiento",
+          "answered": true,
+          "correct": true,
+          "outcome": "answered",
+          "reason": null,
+          "revised": null,
+          "body": "Las reparaciones estructurales de la bodega paga por el arrendatario.",
+          "citations": [
+            {
+              "document": "arrendamiento",
+              "page": 2,
+              "verified": true,
+              "hasAnswer": true
+            }
+          ],
+          "firstDeltaMs": 8087,
+          "totalMs": 8219
+        },
+        {
+          "question": "¿Cuál es el tope de alojamiento en viajes internacionales?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 8367,
+          "totalMs": 8367
+        },
+        {
+          "question": "¿Cuántos días de licencia de paternidad se conceden?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 1882,
+          "totalMs": 1886
+        },
+        {
+          "question": "¿Cuál es la tasa de interés de los créditos de libre inversión para socios?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_fragments",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 417,
+          "totalMs": 418
+        },
+        {
+          "question": "¿Qué antivirus se instala en los equipos portátiles?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 4970,
+          "totalMs": 4970
+        },
+        {
+          "question": "¿Quién es el representante legal de la cooperativa?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_fragments",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 388,
+          "totalMs": 388
+        },
+        {
+          "question": "¿Cuántos metros cuadrados tiene la bodega 12?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 2732,
+          "totalMs": 2732
+        },
+        {
+          "question": "¿Cuál es la marca de la cámara de frío?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 5710,
+          "totalMs": 5710
+        },
+        {
+          "question": "¿Cuál es el horario de atención del almacén los sábados?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_fragments",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 146,
+          "totalMs": 146
+        },
+        {
+          "question": "¿La garantía aplica para equipos comprados en el exterior?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 3248,
+          "totalMs": 3248
+        },
+        {
+          "question": "¿Cuánto cuesta la cuota de afiliación a la cooperativa?",
+          "kind": "sin_respuesta",
+          "expected": null,
+          "answered": false,
+          "correct": true,
+          "outcome": "insufficient",
+          "reason": "no_verified_quote",
+          "revised": null,
+          "body": "No encuentro evidencia suficiente en los documentos para responder.",
+          "citations": [],
+          "firstDeltaMs": 5335,
+          "totalMs": 5336
+        }
+      ]
+    }
+  }
+}

@@ -54,12 +54,45 @@ try {
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         assert(await hit.evaluate((el) => el === document.activeElement), "focus returns to the citation");
+        // H4: the assistant answers over SSE with a citation that opens its evidence.
         if (width < 950) await button("Chat").click();
-        await button("[1]").click();
-        await page.locator("mark").getByText(/15 días/).waitFor();
+        const chat = page.getByRole("region", { name: "Asistente" });
+        await chat.getByRole("button", { name: "Nueva conversación" }).click().catch(() => {});
+        await chat.getByRole("textbox", { name: "Pregunta o instrucción" }).fill("¿Qué plazo tengo para registrar gastos?");
+        await chat.getByRole("button", { name: "Enviar" }).click();
+        const source = chat.getByRole("button", { name: /\[1\].*Política de gastos/ });
+        await source.waitFor({ timeout: 120000 });
+        await chat.getByText("Toda la biblioteca", { exact: false }).first().waitFor();
+        await source.click();
+        await page.getByRole("dialog").locator("mark").getByText(/15 días/).waitFor();
+        await page.getByRole("dialog").getByText(/Frase verificada/).waitFor();
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
-        assert(await button("[1]").evaluate((el) => el === document.activeElement));
+        assert(await source.evaluate((el) => el === document.activeElement), "focus returns to the chat citation");
+        assert(await noOverflow(page), `overflow chat ${width}`);
+        if (width === 1440) {
+          // An action that needs confirmation, on the document chosen as scope.
+          const put = await page.request.put(`${WEB}/api/app/spaces/${fixture.norte}/catalogs/tags/gastos`, {
+            headers: { origin: WEB }, data: { label: "Gastos" },
+          });
+          assert.equal(put.status(), 200);
+          await chat.getByRole("combobox", { name: "Alcance de la consulta" }).selectOption({ label: "Política de gastos" });
+          await chat.getByText(/Alcance: Política de gastos/).waitFor();
+          await chat.getByRole("textbox", { name: "Pregunta o instrucción" }).fill("Etiqueta este documento como Gastos");
+          await chat.getByRole("button", { name: "Enviar" }).click();
+          const card = chat.getByRole("group", { name: /Pendiente de confirmación/ });
+          await card.waitFor({ timeout: 60000 });
+          await card.getByRole("button", { name: "Confirmar" }).click();
+          await chat.getByRole("group", { name: /Aplicada/ }).waitFor();
+          await chat.getByRole("textbox", { name: "Pregunta o instrucción" }).fill("Elimina este documento");
+          await chat.getByRole("button", { name: "Enviar" }).click();
+          await chat.getByRole("group", { name: /Denegada/ }).getByText(/Administración/).waitFor({ timeout: 60000 });
+          await page.reload();
+          await page.locator(".record").first().waitFor();
+          await page.getByText("#gastos").waitFor();
+          // The conversation survives the reload.
+          await page.getByRole("region", { name: "Asistente" }).getByRole("group", { name: /Aplicada/ }).waitFor();
+        }
         if (width < 950) await button("Cerrar").click();
       }
       if (route === "miembros") assert(await page.getByRole("button", { name: "Invitar" }).isVisible());
