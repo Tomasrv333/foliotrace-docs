@@ -1,0 +1,9 @@
+# Ensayo H0.1 · 13 de diciembre de 2026
+
+1. **Alcance.** Prueba aislada en el worker Python con PDF nativo y datos ficticios. No pasa por la API .NET ni por la interfaz web. Ambas se conectarán al flujo cuando H1 aporte identidad y permisos.
+2. **Extracción.** pdfplumber agrupa palabras en líneas y líneas en bloques por separación vertical. Las regiones usan puntos visuales tras la rotación de la página, origen superior izquierdo, como fija contracts/citation.json. Docling queda como candidato para OCR y layout en H2.2.
+3. **Embeddings.** Adaptador léxico determinista detrás del puerto Embedder, como prevé el ADR 001 para CI. Cada fragmento guarda modelo, dimensiones, versión del pipeline y hash del texto (migración 002). La búsqueda usa similitud coseno exacta en pgvector, sin índice. Un modelo semántico como BGE-M3 se conecta por el mismo puerto cuando se acuerden proveedor y tratamiento de datos (D5).
+4. **Respuesta.** Extractiva: devuelve el bloque mejor puntuado si supera 0,35 de similitud, fijado con evals/ajuste.json antes de ejecutar reserva.json. Por debajo responde que falta evidencia y no emite cita. Sin modelo generativo hasta H4.
+5. **Versiones.** Cada versión es inmutable y document.active_version cambia en la misma transacción que la indexa. La búsqueda consulta la versión activa; una cita resuelve siempre su versión original. Reimportar los mismos bytes con el mismo id reutiliza la versión.
+6. **Visor.** HTML estático generado por la demo con páginas renderizadas a 144 ppp. La región se transforma con la página al cambiar zoom y giro. La prueba compara la posición con un modelo geométrico independiente y verifica píxeles de texto bajo el resaltado.
+7. **Límites conocidos.** El corpus comparte plantilla y preguntas, por lo que el acierto no mide generalización. Falta un conjunto independiente antes de H3. La comprobación de espacio en las citas es mínima; el aislamiento completo entre empresas se prueba en H1.

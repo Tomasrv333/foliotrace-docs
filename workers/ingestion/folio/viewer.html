@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FolioTrace · Ensayo H0.1</title>
+<style>
+:root{--ink:#222321;--soft:#646561;--line:#e6e5e1;--wash:#f8f8f6;--accent:#b63d1a;--mark:rgba(234,83,39,.28);--radius:8px;
+ font:14px/1.5 system-ui,Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:minmax(300px,380px) 1fr;min-height:100vh}
+aside{border-right:1px solid var(--line);padding:20px;overflow:auto;max-height:100vh}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;color:var(--soft);font-weight:600;margin:20px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.note{color:var(--soft);margin:0 0 12px}.qa{border-top:1px solid var(--line);padding:10px 0}
+.q{font-weight:600}.a{margin:4px 0}.missing{color:var(--soft);font-style:italic}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{background:var(--wash)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+.cite{border-color:var(--accent);color:var(--accent)}
+main{display:flex;flex-direction:column;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+.bar .label{margin-right:auto;font-weight:600}
+.canvas{flex:1;overflow:auto;background:var(--wash);padding:24px}
+#stage{position:relative;margin:0 auto;box-shadow:0 1px 4px rgba(0,0,0,.12);background:#fff}
+#page{position:absolute;left:0;top:0;transform-origin:0 0}
+#page img{display:block;width:100%;height:100%}
+#mark{position:absolute;background:var(--mark);outline:2px solid var(--accent);pointer-events:none}
+.empty{color:var(--soft);padding:40px;text-align:center}
+@media (max-width:760px){body{grid-template-columns:1fr}aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<script src="data.js"></script>
+</head>
+<body>
+<aside aria-label="Preguntas y respuestas">
+  <h1>Ensayo H0.1</h1>
+  <p class="note">Datos ficticios. Respuesta extractiva sin modelo generativo; vectores léxicos de prueba en pgvector.</p>
+  <div id="steps"></div>
+</aside>
+<main>
+  <div class="bar" role="toolbar" aria-label="Controles del visor">
+    <span class="label" id="where" aria-live="polite">Selecciona una cita</span>
+    <span>Zoom</span>
+    <button data-zoom="0.5">50 %</button><button data-zoom="1">100 %</button><button data-zoom="2">200 %</button>
+    <span>Giro</span>
+    <button data-rotate="0">0°</button><button data-rotate="90">90°</button><button data-rotate="180">180°</button><button data-rotate="270">270°</button>
+  </div>
+  <div class="canvas"><div id="stage" hidden><div id="page"><img id="img" alt=""><div id="mark"></div></div></div>
+    <p class="empty" id="empty">La evidencia se abre aquí con su versión, página y región.</p></div>
+</main>
+<script>
+const data = window.FOLIO;
+const state = {cite: null, zoom: 1, rotate: 0};
+const $ = (id) => document.getElementById(id);
+
+function layout() {
+  const c = state.cite;
+  document.querySelectorAll("[data-zoom]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.zoom === state.zoom)));
+  document.querySelectorAll("[data-rotate]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.rotate === state.rotate)));
+  if (!c) return;
+  const page = data.pages[c.label + "/" + c.page];
+  const [w, h] = page.size.map(v => v * state.zoom);
+  const turned = state.rotate % 180 !== 0;
+  const stage = $("stage"), inner = $("page");
+  stage.hidden = false; $("empty").hidden = true;
+  stage.style.width = (turned ? h : w) + "px";
+  stage.style.height = (turned ? w : h) + "px";
+  inner.style.width = w + "px"; inner.style.height = h + "px";
+  const shift = {0: "", 90: `translate(${h}px,0) `, 180: `translate(${w}px,${h}px) `, 270: `translate(0,${w}px) `}[state.rotate];
+  inner.style.transform = shift + `rotate(${state.rotate}deg)`;
+  $("img").src = page.src;
+  const [x0, y0, x1, y1] = c.region.map(v => v * state.zoom);
+  Object.assign($("mark").style, {left: x0 + "px", top: y0 + "px", width: (x1 - x0) + "px", height: (y1 - y0) + "px"});
+  $("where").textContent = `Política de gastos · ${c.label} · p. ${c.page} · zoom ${state.zoom * 100} % · giro ${state.rotate}°`;
+  stage.dataset.citation = c.id;
+}
+
+function open(cite, label, id) {
+  state.cite = Object.assign({label, id}, cite);
+  layout();
+  $("mark").scrollIntoView({block: "center", inline: "center"});
+}
+
+function row(item, label, idPrefix) {
+  const div = document.createElement("div"); div.className = "qa";
+  div.innerHTML = `<div class="q"></div><p class="a"></p>`;
+  div.querySelector(".q").textContent = item.question;
+  const a = div.querySelector(".a");
+  a.textContent = item.answer;
+  if (!item.citation) { a.classList.add("missing"); return div; }
+  const b = document.createElement("button"); b.className = "cite"; b.id = idPrefix;
+  b.textContent = `Abrir cita · ${label} · p. ${item.citation.page}`;
+  b.addEventListener("click", () => open(item.citation, label, idPrefix));
+  div.appendChild(b);
+  return div;
+}
+
+for (const step of data.steps) {
+  const h = document.createElement("h2"); h.textContent = `Importada ${step.import} (${step.split})`;
+  $("steps").appendChild(h);
+  step.results.forEach((r, i) => $("steps").appendChild(row(r, step.import, `cite-${step.import}-${i}`)));
+}
+if (data.previous_citations_after_v2.length) {
+  const h = document.createElement("h2"); h.textContent = "Citas de v1 abiertas con v2 activa";
+  $("steps").appendChild(h);
+  data.previous_citations_after_v2.forEach((r, i) =>
+    $("steps").appendChild(row({question: r.question, answer: r.text.replace(/\n/g, " "), citation: r.citation}, r.resolved_label, `previous-${i}`)));
+}
+document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => { state.zoom = +b.dataset.zoom; layout(); }));
+document.querySelectorAll("[data-rotate]").forEach(b => b.addEventListener("click", () => { state.rotate = +b.dataset.rotate; layout(); }));
+layout();
+</script>
+</body>
+</html>

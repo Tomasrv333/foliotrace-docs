@@ -1,0 +1,192 @@
+{
+  "pipeline": "h0.1-native-pdf",
+  "embedding": {
+    "model": "folio-lexical-hash-v1",
+    "dims": 256
+  },
+  "extraction": {
+    "extractor": "pdfplumber",
+    "x_tolerance": 3,
+    "y_tolerance": 3,
+    "block_gap": 0.75,
+    "padding": 2.0
+  },
+  "search": {
+    "search": "pgvector exact cosine (<=>), no index",
+    "top_k": 3,
+    "min_similarity": 0.35,
+    "scope": "active version of one document in one workspace"
+  },
+  "render_resolution": 144,
+  "packages": {
+    "pdfplumber": "0.11.9",
+    "pdfminer.six": "20251230",
+    "pypdfium2": "5.15.2",
+    "psycopg": "3.3.2"
+  },
+  "steps": [
+    {
+      "import": "v1",
+      "split": "ajuste",
+      "blocks": 6,
+      "sha256": "009a864dc5e8ea30166781751251807857ccff777aa4f2844b37a806ef10fea5",
+      "idempotent_reimport": true,
+      "results": [
+        {
+          "question": "¿Qué plazo tengo para registrar gastos?",
+          "answer": "El plazo para registrar un gasto es de 10 días desde la fecha de compra.",
+          "citation": {
+            "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+            "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+            "version": "4033a992-3598-57e9-ab6d-fc6ecdb0eadc",
+            "fragment": "0b996763-74fc-578b-9b14-e706ac2edfe4",
+            "page": 1,
+            "region": [
+              38.0,
+              195.3,
+              307.9,
+              239.3
+            ]
+          },
+          "similarity": 0.6547,
+          "expected": "10 días",
+          "ok": true,
+          "stage": null
+        },
+        {
+          "question": "¿Quién revisa los recibos?",
+          "answer": "El equipo de Finanzas revisa los recibos.",
+          "citation": {
+            "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+            "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+            "version": "4033a992-3598-57e9-ab6d-fc6ecdb0eadc",
+            "fragment": "aadd20e7-a5ee-5cd4-915c-0d855f1470c1",
+            "page": 2,
+            "region": [
+              38.0,
+              195.3,
+              332.8,
+              215.3
+            ]
+          },
+          "similarity": 0.7071,
+          "expected": "Finanzas",
+          "ok": true,
+          "stage": null
+        },
+        {
+          "question": "¿Cuál es el importe máximo?",
+          "answer": "No encontré evidencia suficiente en el documento para responder.",
+          "citation": null,
+          "similarity": 0.0,
+          "expected": null,
+          "ok": true,
+          "stage": null
+        }
+      ]
+    },
+    {
+      "import": "v2",
+      "split": "reserva",
+      "blocks": 6,
+      "sha256": "fbc62b5800fae2119c73860810861e5b64403b45f71b71422017afbf254d8945",
+      "idempotent_reimport": true,
+      "results": [
+        {
+          "question": "¿Qué plazo tengo para registrar gastos?",
+          "answer": "El plazo para registrar un gasto es de 15 días desde la fecha de compra.",
+          "citation": {
+            "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+            "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+            "version": "f515e4f1-b907-5e27-9b03-d07211c0bff7",
+            "fragment": "642a2fba-849d-52c1-bc3f-f69a3da5bb38",
+            "page": 1,
+            "region": [
+              38.0,
+              195.3,
+              307.9,
+              239.3
+            ]
+          },
+          "similarity": 0.6547,
+          "expected": "15 días",
+          "ok": true,
+          "stage": null
+        },
+        {
+          "question": "¿Quién revisa los recibos?",
+          "answer": "El equipo de Finanzas revisa los recibos.",
+          "citation": {
+            "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+            "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+            "version": "f515e4f1-b907-5e27-9b03-d07211c0bff7",
+            "fragment": "50db1653-72ae-5e2b-9f14-b9ba4007c214",
+            "page": 2,
+            "region": [
+              38.0,
+              195.3,
+              332.8,
+              215.3
+            ]
+          },
+          "similarity": 0.7071,
+          "expected": "Finanzas",
+          "ok": true,
+          "stage": null
+        },
+        {
+          "question": "¿Cuál es el importe máximo?",
+          "answer": "No encontré evidencia suficiente en el documento para responder.",
+          "citation": null,
+          "similarity": 0.0,
+          "expected": null,
+          "ok": true,
+          "stage": null
+        }
+      ]
+    }
+  ],
+  "previous_citations_after_v2": [
+    {
+      "question": "¿Qué plazo tengo para registrar gastos?",
+      "citation": {
+        "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+        "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+        "version": "4033a992-3598-57e9-ab6d-fc6ecdb0eadc",
+        "fragment": "0b996763-74fc-578b-9b14-e706ac2edfe4",
+        "page": 1,
+        "region": [
+          38.0,
+          195.3,
+          307.9,
+          239.3
+        ]
+      },
+      "resolved_label": "v1",
+      "text": "El plazo para registrar un gasto es de\n10 días desde la fecha de compra.",
+      "ok": true
+    },
+    {
+      "question": "¿Quién revisa los recibos?",
+      "citation": {
+        "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+        "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+        "version": "4033a992-3598-57e9-ab6d-fc6ecdb0eadc",
+        "fragment": "aadd20e7-a5ee-5cd4-915c-0d855f1470c1",
+        "page": 2,
+        "region": [
+          38.0,
+          195.3,
+          332.8,
+          215.3
+        ]
+      },
+      "resolved_label": "v1",
+      "text": "El equipo de Finanzas revisa los recibos.",
+      "ok": true
+    }
+  ],
+  "foreign_workspace_citation_resolves": false,
+  "failures": 0,
+  "passed": true
+}
