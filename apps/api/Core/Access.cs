@@ -50,7 +50,7 @@ public static class Roles
         [
             Permission.MembersRead, Permission.CatalogsRead, Permission.CatalogsWrite,
             Permission.ParametersRead, Permission.ParametersWrite, Permission.ParametersPublish,
-            Permission.DocumentsRead, Permission.SourcesRead, Permission.AuditRead,
+            Permission.DocumentsRead, Permission.SourcesRead, Permission.SourcesManage, Permission.AuditRead,
         ],
         [Editor] =
         [

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
 
 export const API = process.env.FOLIO_API ?? "http://127.0.0.1:5080";
 export const ORIGIN = process.env.FOLIO_ORIGIN ?? "http://127.0.0.1:3000";
@@ -92,3 +93,46 @@ export const checker = (report) => async (name, fn) => {
   report.checks.push(name);
   console.log("ok -", name);
 };
+
+/** Bytes of one entry of a ZIP (DOCX/XLSX) without dependencies. */
+export function zipEntry(buf, name) {
+  for (let i = 0; i < buf.length - 30; i++) {
+    if (buf.readUInt32LE(i) !== 0x04034b50) continue;
+    const method = buf.readUInt16LE(i + 8), size = buf.readUInt32LE(i + 18), n = buf.readUInt16LE(i + 26), x = buf.readUInt16LE(i + 28);
+    if (buf.toString("utf8", i + 30, i + 30 + n) === name) {
+      const data = buf.subarray(i + 30 + n + x, i + 30 + n + x + size);
+      return method === 8 ? inflateRawSync(data) : data;
+    }
+  }
+}
+/** Rebuilds a ZIP with one entry replaced (stored, no compression). Enough for these fixtures. */
+export function rezip(buf, name, data) {
+  const entries = [];
+  for (let i = 0; i < buf.length - 30; i++) {
+    if (buf.readUInt32LE(i) !== 0x04034b50) continue;
+    const method = buf.readUInt16LE(i + 8), size = buf.readUInt32LE(i + 18), n = buf.readUInt16LE(i + 26), x = buf.readUInt16LE(i + 28);
+    const entry = buf.toString("utf8", i + 30, i + 30 + n);
+    const raw = buf.subarray(i + 30 + n + x, i + 30 + n + x + size);
+    entries.push([entry, entry === name ? data : method === 8 ? inflateRawSync(raw) : raw]);
+    i += 30 + n + x + size - 1;
+  }
+  const crcTable = Array.from({ length: 256 }, (_, k) => { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const v of b) c = crcTable[(c ^ v) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const [entry, body] of entries) {
+    const fname = Buffer.from(entry), c = crc(body);
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(c, 14); local.writeUInt32LE(body.length, 18); local.writeUInt32LE(body.length, 22); local.writeUInt16LE(fname.length, 26);
+    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
+    central.writeUInt32LE(c, 16); central.writeUInt32LE(body.length, 20); central.writeUInt32LE(body.length, 24);
+    central.writeUInt16LE(fname.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, fname, body); centrals.push(central, fname);
+    offset += 30 + fname.length + body.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+

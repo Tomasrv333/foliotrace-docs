@@ -5,7 +5,8 @@ outbox). This worker claims a job with a lease, parses the file (PDF with select
 a fixed rendition, XLSX, images with OCR) in a limited child process, embeds the blocks and
 publishes the version atomically, with its derived view when the format needs one. Before publishing it re-checks, with a
 share lock on the membership row, that the person who requested the import still holds
-documents.write in the space. If not, the import is revoked: no fragment is published, the
+every permission the job lists (documents.write; also sources.import for an import from a source,
+since H2.3). If not, the import is revoked: no fragment is published, the
 version is rejected, its object is deleted and the event is audited.
 
 Failures are retried with exponential backoff up to max_attempts. Errors that the same bytes
@@ -67,6 +68,7 @@ class Job:
     max_attempts: int
     sha256: str
     object_key: str
+    permissions: tuple = (REQUIRED,)
 
 
 def worker_name() -> str:
@@ -88,20 +90,26 @@ def claim(conn: psycopg.Connection, worker: str, lease: int = LEASE_SECONDS, spa
             "      OR (state='processing' AND lease_until<now()+make_interval(secs=>%s))) AND (%s::uuid IS NULL OR space=%s::uuid) ORDER BY run_after, created_at "
             "      LIMIT 1 FOR UPDATE SKIP LOCKED) c, document_version v "
             "WHERE j.space=c.space AND j.id=c.id AND v.space=j.space AND v.doc=j.doc AND v.id=j.version "
-            "RETURNING j.space, j.id, j.doc, j.version, j.requested_by, j.attempts, j.max_attempts, v.sha256, v.object_key",
+            "RETURNING j.space, j.id, j.doc, j.version, j.requested_by, j.attempts, j.max_attempts, v.sha256, v.object_key, j.permissions",
             (worker, lease, ahead, ahead, space, space)).fetchone()
-    return Job(*[str(v) if i < 5 else v for i, v in enumerate(row)]) if row else None
+    if not row:
+        return None
+    return Job(*[str(v) if i < 5 else v for i, v in enumerate(row[:9])], permissions=tuple(row[9] or (REQUIRED,)))
 
 
 def authorized(conn: psycopg.Connection, job: Job, lock: bool = False) -> bool:
     if conn.execute("SELECT count(*) FROM role_permission").fetchone()[0] == 0:
         # The API writes this table at startup. Without it we cannot decide: retry later.
         raise RuntimeError("permissions_unavailable")
+    needed = sorted(set(job.permissions) | {REQUIRED})
     row = conn.execute(
-        "SELECT 1 FROM membership m JOIN role_permission p ON p.role=m.role AND p.permission=%s "
-        "WHERE m.space=%s AND m.account=%s" + (" FOR SHARE OF m" if lock else ""),
-        (REQUIRED, job.space, job.requested_by)).fetchone()
-    return row is not None
+        "SELECT m.role FROM membership m WHERE m.space=%s AND m.account=%s" + (" FOR SHARE OF m" if lock else ""),
+        (job.space, job.requested_by)).fetchone()
+    if row is None:
+        return False
+    held = conn.execute("SELECT count(*) FROM role_permission WHERE role=%s AND permission = ANY(%s)",
+                        (row[0], needed)).fetchone()[0]
+    return held == len(needed)
 
 
 def parse(path: Path, outdir: Path | None = None) -> dict:
@@ -177,7 +185,8 @@ def _revoke(conn, job: Job, stage: str):
     conn.execute("UPDATE document_version SET state='rejected' WHERE space=%s AND doc=%s AND id=%s",
                  (job.space, job.doc, job.version))
     _audit(conn, job, "ingestion.revoked", None, {"job": job.id, "version": job.version, "requestedBy": job.requested_by,
-                                                  "permission": REQUIRED, "stage": stage})
+                                                  "permission": REQUIRED, "permissions": sorted(set(job.permissions) | {REQUIRED}),
+                                                  "stage": stage})
 
 
 def revoke(conn, objects: Objects, job: Job, worker: str, stage: str) -> str:

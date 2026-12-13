@@ -30,6 +30,13 @@ builder.Services.AddSingleton(NpgsqlDataSource.Create(connection));
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<Sessions>();
 builder.Services.AddTransient<CheckHealth>();
+// H2.3 sources: operator roots, Drive client and the key that seals connector credentials.
+builder.Services.AddSingleton(SourceOptions.From(config));
+builder.Services.AddHttpClient("sources", c => c.Timeout = TimeSpan.FromSeconds(config.GetValue("Folio:Sources:TimeoutSeconds", 30)));
+builder.Services.AddSingleton<IDocumentSource, DriveSource>();
+builder.Services.AddSingleton<IDocumentSource, LocalFolderSource>();
+builder.Services.AddSingleton<SourceAdapters>();
+builder.Services.AddSingleton<DriveOAuth>();
 
 var oidc = config.GetSection("Folio:Oidc");
 var oidcEnabled = !string.IsNullOrEmpty(oidc["ClientId"]);
@@ -78,6 +85,7 @@ app.UseAuthorization();
 app.MapGet("/health", (CheckHealth query) => query.Execute());
 var api = app.MapGroup("/api/app");
 Identity.Map(api, oidcEnabled);
+SpaceEndpoints.MapDriveCallback(api);
 SpaceEndpoints.Map(api.MapGroup("/spaces/{space:guid}").RequireAuthorization());
 SpaceEndpoints.AssertProtected(app);
 // The worker re-authorizes imports against this table before publishing them.
