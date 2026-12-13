@@ -89,7 +89,7 @@ const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
     "sources.read", "sources.manage"],
-  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import", "agent.actions.confirm"],
+  editor: ["catalogs.read", "documents.read", "documents.write", "documents.move", "sources.read", "sources.import", "agent.actions.confirm"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
 };
 const doc = `${sample.document}`;
@@ -137,6 +137,10 @@ const endpoints = [
   ["GET", "/agent/policy", "documents.read"],
   ["POST", `/actions/${randomUUID()}/confirm`, "agent.actions.confirm", undefined, "/actions/{proposal}/confirm"],
   ["POST", `/actions/${randomUUID()}/reject`, "documents.read", undefined, "/actions/{proposal}/reject"],
+  // U1 folders and ingestion activity
+  ["GET", "/folders", "documents.read"],
+  ["POST", "/documents/move", "documents.move", { documents: [] }],
+  ["GET", "/jobs", "documents.read"],
   // H5 service identities (external API)
   ["GET", "/service-clients", "integrations.manage"],
   ["POST", "/service-clients", "integrations.manage", { name: "", scopes: [] }],

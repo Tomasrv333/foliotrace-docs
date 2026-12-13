@@ -2,7 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace FolioTrace.Core;
 
-public record CatalogEntry(string Key, string Label, bool Active, int Sort);
+/// <summary>Parent is only used by the folders catalog (U1): a folder may hang from another folder.</summary>
+public record CatalogEntry(string Key, string Label, bool Active, int Sort, string? Parent = null);
 
 /// <summary>Catalog names and key rules stay in code; entries are data per space.</summary>
 public static partial class Catalogs
