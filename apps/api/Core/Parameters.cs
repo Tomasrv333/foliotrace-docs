@@ -45,7 +45,7 @@ public static class Parameters
         // H5 retention (D6 proposal, still open): versions are kept while their document exists.
         new("retention.chatDays", "Retención de chats", "Días sin actividad tras los que se borra una conversación con sus mensajes y citas. 0 las conserva.",
             ParameterKind.Integer, 180, 0, 3650),
-        new("retention.trashDays", "Días en la papelera", "Días que un documento retirado permanece recuperable antes de borrarse. Se aplicará cuando exista la papelera.",
+        new("retention.trashDays", "Días en la papelera", "Días que un documento retirado permanece en la papelera, recuperable, antes de purgarse con sus versiones y archivos.",
             ParameterKind.Integer, 30, 1, 365),
     ];
 

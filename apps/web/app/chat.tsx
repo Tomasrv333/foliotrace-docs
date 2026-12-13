@@ -13,7 +13,7 @@ import type { SourceList } from "./sources";
  * which re-validates policy, permissions and target before executing.
  */
 
-type ChatCitation = { id: string; n: number; document: string; version: string; title: string; page: number; quote: string; label?: string | null };
+type ChatCitation = { id: string; n: number; document: string; version: string; title: string; page: number; quote: string; label?: string | null; trashed?: boolean };
 type Proposal = {
   proposal?: string;
   id?: string;
@@ -361,14 +361,21 @@ export default function Assistant() {
                 <ul className="cites" aria-label="Fuentes de la respuesta">
                   {m.citations.map((c) => (
                     <li key={c.id}>
-                      <button className="cite" onClick={(e) => setOpen({ citation: c, trigger: e.currentTarget })}>
+                      <button
+                        className="cite"
+                        disabled={c.trashed}
+                        onClick={(e) => setOpen({ citation: c, trigger: e.currentTarget })}
+                      >
                         <span>
                           <b className="accent">[{c.n}]</b>
                           <FileText />
                           {c.title}
-                          <ArrowUpRight />
+                          {!c.trashed && <ArrowUpRight />}
                         </span>
-                        <small>{c.label ? `${c.label} · ` : ""}Página {c.page}</small>
+                        <small>
+                          {c.label ? `${c.label} · ` : ""}Página {c.page}
+                          {c.trashed ? " · En la papelera" : ""}
+                        </small>
                       </button>
                     </li>
                   ))}

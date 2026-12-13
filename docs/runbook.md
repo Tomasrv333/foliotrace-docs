@@ -75,7 +75,7 @@ Un propietario crea identidades de servicio en Administración > Integraciones, 
 
 ### Retención (D6, propuesta configurable)
 
-En Parámetros de cada espacio: `retention.chatDays` (180 días sin actividad; 0 conserva los chats) y `retention.trashDays` (30 días, se aplicará cuando exista la papelera). Las versiones se conservan mientras exista su documento. La API ejecuta la retención cada hora (FOLIO_RETENTION_INTERVAL_MINUTES, 0 la desactiva) y audita cuántas conversaciones borró, nunca su contenido.
+En Parámetros de cada espacio: `retention.chatDays` (180 días sin actividad; 0 conserva los chats) y `retention.trashDays` (30 días en la papelera antes de purgar el documento con sus versiones, fragmentos, citas y objetos; un cambio se aplica también a lo que ya está en la papelera). Las versiones se conservan mientras exista su documento. La API ejecuta la retención cada hora (FOLIO_RETENTION_INTERVAL_MINUTES, 0 la desactiva) y audita cuántas conversaciones y documentos borró, nunca su contenido.
 
 ## 4. Respaldo
 

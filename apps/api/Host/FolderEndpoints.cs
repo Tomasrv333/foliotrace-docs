@@ -9,8 +9,8 @@ static partial class SpaceEndpoints
 {
     static readonly string[] JobStates = ["pending", "processing", "done", "error", "revoked"];
 
-    // A document is listed while it has a version that was not rejected (same rule as the library).
-    const string Listed = "EXISTS (SELECT 1 FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected')";
+    // A document is listed while it has a version that was not rejected and is not in the trash (same rule as the library).
+    const string Listed = "d.deleted_at IS NULL AND EXISTS (SELECT 1 FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected')";
 
     static void MapFolders(RouteGroupBuilder s)
     {
@@ -94,7 +94,8 @@ static partial class SpaceEndpoints
             var take = Math.Clamp(limit ?? 50, 1, 200);
             return db.Space(space, async tx =>
             {
-                var counts = (await tx.Rows("SELECT state, count(*)::int FROM ingestion_job WHERE space=@s GROUP BY state",
+                var counts = (await tx.Rows("SELECT j.state, count(*)::int FROM ingestion_job j JOIN document d ON d.space=j.space AND d.id=j.doc " +
+                    "WHERE j.space=@s AND d.deleted_at IS NULL GROUP BY j.state",
                     r => (State: r.GetString(0), Count: r.GetInt32(1)), ("s", space))).ToDictionary(c => c.State, c => c.Count);
                 var jobs = await tx.Rows(
                     "SELECT j.id, j.state, j.attempts, j.max_attempts, j.last_error, j.created_at, j.updated_at, j.finished_at, j.run_after, " +
@@ -102,7 +103,7 @@ static partial class SpaceEndpoints
                     "FROM ingestion_job j JOIN document d ON d.space=j.space AND d.id=j.doc " +
                     "JOIN document_version v ON v.space=j.space AND v.doc=j.doc AND v.id=j.version " +
                     "LEFT JOIN account a ON a.id=j.requested_by " + OriginJoin +
-                    "WHERE j.space=@s AND (@st::text IS NULL OR j.state=@st::text) " +
+                    "WHERE j.space=@s AND d.deleted_at IS NULL AND (@st::text IS NULL OR j.state=@st::text) " +
                     "AND (@b::uuid IS NULL OR (j.created_at, j.id) < (SELECT created_at, id FROM ingestion_job WHERE space=@s AND id=@b::uuid)) " +
                     "ORDER BY j.created_at DESC, j.id DESC LIMIT @l",
                     r => new
