@@ -302,7 +302,9 @@ await check("revocación durante una respuesta: se corta la entrega, el mensaje 
   let removedAt = null;
   const stream = await readEvents(teo, new URL(sent.data.events, API).pathname, {
     onEvent: async (e) => {
-      if (removedAt === null && e.type === "citation.added") {
+      // Revoke as soon as the answer starts: retrieval and generation are still ahead, so the
+      // cut does not depend on how fast the model writes (a short answer can arrive in one burst).
+      if (removedAt === null && e.type === "message.started") {
         assert.equal((await ines.call("DELETE", `/spaces/${SPACE}/members/${teoId}`)).status, 204);
         removedAt = e.id;
       }
