@@ -1,0 +1,12 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "title":"IngestionJob v1",
+ "type":"object","additionalProperties":false,
+ "required":["job","workspace","document","version"],
+ "properties":{
+   "job":{"type":"string","format":"uuid"},
+   "workspace":{"type":"string","format":"uuid"},
+   "document":{"type":"string","format":"uuid"},
+   "version":{"type":"string","format":"uuid"}
+ }
+}

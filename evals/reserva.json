@@ -1,0 +1,41 @@
+[
+  {
+    "question": "¿Qué plazo tengo para registrar gastos?",
+    "answer": "15 días",
+    "citation": {
+      "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+      "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+      "version": "f515e4f1-b907-5e27-9b03-d07211c0bff7",
+      "fragment": "961382fd-da09-5a86-8eb1-a031ce781df6",
+      "page": 1,
+      "region": [
+        35,
+        185,
+        405,
+        250
+      ]
+    }
+  },
+  {
+    "question": "¿Quién revisa los recibos?",
+    "answer": "Finanzas",
+    "citation": {
+      "workspace": "27521c30-a642-5a63-bc2e-8f2f4fffb249",
+      "document": "c316a1e5-6a0d-510c-a34b-06b756d0cd63",
+      "version": "f515e4f1-b907-5e27-9b03-d07211c0bff7",
+      "fragment": "51d3f753-81df-5aa0-871b-cbf4970fa638",
+      "page": 2,
+      "region": [
+        35,
+        185,
+        405,
+        230
+      ]
+    }
+  },
+  {
+    "question": "¿Cuál es el importe máximo?",
+    "answer": null,
+    "citation": null
+  }
+]

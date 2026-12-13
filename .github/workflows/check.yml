@@ -1,0 +1,38 @@
+name: H0
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          docker compose up -d --wait
+          docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < infra/001.sql
+          python -m pip install -r evals/requirements.txt
+          python evals/corpus.py
+          dotnet restore apps/api/Host --locked-mode
+          dotnet build apps/api/Host --no-restore
+          dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080 &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5080/health
+          python infra/verify.py
+      - working-directory: apps/web
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npx playwright install --with-deps chromium
+          npm run build
+          npm start -- -H 127.0.0.1 &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/ >/dev/null
+          npm test

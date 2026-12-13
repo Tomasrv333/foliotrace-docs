@@ -1,0 +1,12 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "type":"object","additionalProperties":false,
+  "required":["workspace","document","version","fragment","page","region"],
+  "properties":{
+    "workspace":{"$ref":"#/$defs/id"},"document":{"$ref":"#/$defs/id"},
+    "version":{"$ref":"#/$defs/id"},"fragment":{"$ref":"#/$defs/id"},
+    "page":{"type":"integer","minimum":1},
+    "region":{"description":"PDF points after rotation, top-left origin, x0 y0 x1 y1","type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0}}
+  },
+  "$defs":{"id":{"type":"string","format":"uuid"}}
+}
