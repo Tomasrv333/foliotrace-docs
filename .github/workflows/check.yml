@@ -13,6 +13,18 @@ jobs:
       Folio__Oidc__Authority: http://127.0.0.1:5090
       Folio__Oidc__ClientId: folio-dev
       Folio__Oidc__ClientSecret: folio-dev-secret
+      # H2.3: simulated Google Drive (infra/drive-dev.mjs) and two operator folders, read-only for the API.
+      Folio__Drive__ClientId: folio-drive-dev
+      Folio__Drive__ClientSecret: folio-drive-dev-secret
+      Folio__Drive__ApiKey: folio-drive-dev-key
+      Folio__Drive__AppId: '000000000000'
+      Folio__Drive__AuthUrl: http://127.0.0.1:5091/o/oauth2/v2/auth
+      Folio__Drive__TokenUrl: http://127.0.0.1:5091/token
+      Folio__Drive__RevokeUrl: http://127.0.0.1:5091/revoke
+      Folio__Drive__UserInfoUrl: http://127.0.0.1:5091/v1/userinfo
+      Folio__Drive__ApiBase: http://127.0.0.1:5091/
+      Folio__Drive__PickerUrl: http://127.0.0.1:5091/picker
+      Folio__Sources__LocalRoots: compartida=${{ github.workspace }}/var/carpeta;archivo=${{ github.workspace }}/var/archivo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,8 +38,10 @@ jobs:
           python-version: '3.12'
       - run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_USER=$(id -u):$(id -g)
-          mkdir -p "$FOLIO_OBJECTS_DIR" out
+          export Folio__Sources__Key=$(openssl rand -base64 32)
+          mkdir -p "$FOLIO_OBJECTS_DIR" out var/carpeta var/archivo
           node infra/oidc-dev.mjs &
+          node infra/drive-dev.mjs &
           docker compose up -d --wait --build
           for migration in infra/0*.sql; do
             docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$migration"
@@ -50,6 +64,7 @@ jobs:
           node apps/api/e2e/h1.mjs
           node apps/api/e2e/h2.mjs
           node apps/api/e2e/h22.mjs
+          node apps/api/e2e/h23.mjs
       - working-directory: apps/web
         run: |
           npm ci
@@ -64,5 +79,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-h1-h2-h2.2
+          name: h0.1-h1-h2
           path: out/

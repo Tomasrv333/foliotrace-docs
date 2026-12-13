@@ -2,7 +2,8 @@
 // Needs the accounts written by apps/api/e2e/h1.mjs (out/h1-fixture.json).
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 const WEB = "http://127.0.0.1:3000";
 const fixture = JSON.parse(readFileSync(process.env.FOLIO_FIXTURE ?? "../../out/h1-fixture.json", "utf8"));
@@ -171,6 +172,91 @@ try {
     await dialog.waitFor({ state: "hidden" });
     await context.close();
     console.log("OK imagen y hoja de cálculo con su evidencia");
+  }
+  {
+    // H2.3: connect Drive (simulated consent and picker) and a local folder, import from both and
+    // filter the library by origin. Needs infra/drive-dev.mjs and the API's Folio__Drive__* settings.
+    const root = resolve(process.env.FOLIO_LOCAL_ROOT ?? "../../var/carpeta");
+    const folder = `smoke-${Date.now()}`;
+    mkdirSync(join(root, folder), { recursive: true });
+    copyFileSync("../../evals/h2.2/costos.xlsx", join(root, folder, "Gastos del trimestre.xlsx"));
+    const { context, page } = await signIn(1440, fixture.owner);
+    try {
+      await page.goto(WEB + "/fuentes");
+      await page.getByRole("heading", { name: "Fuentes" }).waitFor();
+      const add = page.getByRole("form", { name: "Nueva conexión" });
+      await add.getByLabel("Tipo de fuente").selectOption("local-folder");
+      await add.getByLabel("Carpeta autorizada").selectOption("compartida");
+      await add.getByLabel("Nombre de la conexión").fill("Carpeta compartida");
+      await add.getByRole("button", { name: "Conectar" }).click();
+      await page.getByRole("group", { name: "Carpeta compartida" }).getByText("Activa").waitFor();
+      await add.getByLabel("Tipo de fuente").selectOption("google-drive");
+      await add.getByLabel("Nombre de la conexión").fill("Drive de Norte");
+      await add.getByRole("button", { name: "Conectar" }).click();
+      const drive = page.getByRole("group", { name: "Drive de Norte" });
+      await drive.getByText("Requiere autorización").waitFor();
+      await drive.getByRole("button", { name: "Autorizar" }).click();
+      await page.getByLabel("Cuenta de Google").fill("drive.smoke@norte.example");
+      await page.getByRole("button", { name: "Permitir" }).click();
+      await page.waitForURL(WEB + "/fuentes");
+      await page.getByRole("status").getByText(/quedó autorizado/).waitFor();
+      await drive.getByText("drive.smoke@norte.example", { exact: false }).waitFor();
+      assert(await noOverflow(page));
+      if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/fuentes.png`, fullPage: true });
+
+      await page.goto(WEB + "/");
+      const notice = page.locator(".notice");
+      await page.getByRole("button", { name: "Importar", exact: true }).click();
+      let dialog = page.getByRole("dialog", { name: "Importar desde una fuente" });
+      await dialog.getByRole("radio", { name: /Drive de Norte/ }).check();
+      await dialog.getByRole("button", { name: "Elegir archivos en Google Drive" }).click();
+      const picker = dialog.frameLocator('iframe[title^="Selector de Google Drive"]');
+      await picker.getByLabel(/Contrato de servicios/).check();
+      await picker.getByRole("button", { name: "Seleccionar" }).click();
+      await dialog.getByRole("region", { name: "Destino de la importación" }).getByText(/«Contrato de servicios» →/).waitFor();
+      if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/importar-destino.png` });
+      await dialog.getByRole("button", { name: "Importar copia" }).click();
+      await notice.getByText(/«Contrato de servicios» está lista como v1/).waitFor({ timeout: 120000 });
+
+      await page.getByRole("button", { name: "Importar", exact: true }).click();
+      dialog = page.getByRole("dialog", { name: "Importar desde una fuente" });
+      await dialog.getByRole("radio", { name: /Carpeta compartida/ }).check();
+      await dialog.getByRole("button", { name: folder }).click();
+      await dialog.getByLabel(/Gastos del trimestre.xlsx/).check();
+      await dialog.getByRole("button", { name: "Importar copia" }).click();
+      await notice.getByText(/«Gastos del trimestre.xlsx» está lista como v1/).waitFor({ timeout: 120000 });
+
+      const contract = page.locator(".record", { hasText: "Contrato de servicios" });
+      await contract.locator(".source").getByText("Drive de Norte").waitFor();
+      await page.locator(".record", { hasText: "Gastos del trimestre" }).locator(".source").getByText("Carpeta compartida").waitFor();
+      assert(await page.locator(".record .source", { hasText: "Biblioteca propia" }).count() > 0, "own library rows");
+      assert(await noOverflow(page));
+      if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/biblioteca-fuentes.png`, fullPage: true });
+
+      await page.getByLabel("Fuente", { exact: true }).selectOption({ label: "Drive de Norte" });
+      await page.locator(".record").first().waitFor();
+      await page.waitForFunction(() => document.querySelectorAll(".record").length === 1);
+      await page.getByRole("searchbox").fill("¿Cuál es el plazo de pago de las facturas?");
+      await page.keyboard.press("Enter");
+      const hit = page.getByRole("button", { name: /^\[1\] Contrato de servicios · v1 · p\. 1/ });
+      await hit.getByText("Drive de Norte").waitFor();
+      await hit.click();
+      const cite = page.getByRole("dialog");
+      await cite.getByText(/Drive de Norte · v1 · revisión de origen version:1/).waitFor();
+      assert.match(await cite.getByRole("link", { name: /Abrir el original en Google Drive/ }).getAttribute("href"), /\/file\/d\//);
+      if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/cita-drive.png` });
+      await page.keyboard.press("Escape");
+      await cite.waitFor({ state: "hidden" });
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.getByLabel("Fuente", { exact: true }).selectOption("");
+      await page.waitForFunction(() => document.querySelectorAll(".record").length > 1);
+      assert(await noOverflow(page), "library with origins at 390 px");
+      if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/biblioteca-fuentes-390.png`, fullPage: true });
+    } finally {
+      await context.close();
+      rmSync(join(root, folder), { recursive: true, force: true });
+    }
+    console.log("OK fuentes: Drive con selector, carpeta local y filtro por origen");
   }
 } finally {
   await browser.close();

@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "FolioTrace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "H1. /api/app is the browser API: session cookie folio_session (HttpOnly, SameSite=Lax), writes require Origin equal to the web origin. Space routes check membership and the listed permission (x-permission) before touching data: 404 for non-members, 403 for members without the permission."
  },
  "paths": {
@@ -913,6 +913,17 @@
      {
       "session": []
      }
+    ],
+    "parameters": [
+     {
+      "name": "source",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "library for the own library, or a connection id"
+     }
     ]
    }
   },
@@ -968,6 +979,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "source",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "library for the own library, or a connection id"
      }
     ]
    }
@@ -1460,6 +1480,632 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/sources": {
+   "get": {
+    "operationId": "listSources",
+    "summary": "Connections of the space and the providers the instance offers. Never includes credentials; lastError is a code, masked for those without sources.manage.",
+    "responses": {
+     "200": {
+      "description": "Sources",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceList"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createSource",
+    "summary": "Create a connection (Google Drive starts as needs_authorization; a local folder names an operator root).",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SourceConnectionRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Connection",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceConnection"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_provider, invalid_alias, provider_not_configured or source_root_unknown",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}": {
+   "patch": {
+    "operationId": "updateSource",
+    "summary": "Rename, disable or enable a connection. Disabling blocks selection and imports; imported copies stay.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SourceConnectionPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Connection",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceConnection"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_alias",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}/authorize": {
+   "post": {
+    "operationId": "authorizeSource",
+    "summary": "Start Google consent for a Drive connection (authorization code with PKCE, drive.file, offline). Returns the URL to open.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SourceAuthorizeRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Authorization URL",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "url"
+         ],
+         "properties": {
+          "url": {
+           "type": "string",
+           "format": "uri"
+          }
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "not_supported or provider_not_configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "sources_key_missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}/disconnect": {
+   "post": {
+    "operationId": "disconnectSource",
+    "summary": "Revoke the grant at the provider (best effort), delete the sealed credential and block new imports. Imported copies stay in the library.",
+    "responses": {
+     "200": {
+      "description": "Connection",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceConnection"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}/activity": {
+   "get": {
+    "operationId": "sourceActivity",
+    "summary": "Audit events of a connection (administration, imports and errors).",
+    "responses": {
+     "200": {
+      "description": "Events",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}/items": {
+   "get": {
+    "operationId": "browseSource",
+    "summary": "Browse a source that allows it (local folder). Hidden files and links are not listed.",
+    "responses": {
+     "200": {
+      "description": "Entries",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceEntries"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "source_disabled or source_not_authorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "not_supported or invalid_item",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "source_unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.import",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "folder",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Relative folder id; empty for the root"
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}/picker": {
+   "post": {
+    "operationId": "pickerSession",
+    "summary": "Short-lived drive.file access token and keys for Google Picker (or the simulated picker URL in development).",
+    "responses": {
+     "200": {
+      "description": "Picker session",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickerSession"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "source_disabled or source_not_authorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "not_supported",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "source_unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.import",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/sources/{connection}/imports": {
+   "post": {
+    "operationId": "importFromSource",
+    "summary": "Copy one source item into the space: new document on first import, new version when its bytes changed, same version otherwise. Idempotent per request id.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SourceImportRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Import registered (job pending) or replayed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceImportResult"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "source_disabled, source_not_authorized or request_conflict",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_request, invalid_item, unsupported_format, invalid_format, too_large, source_item_missing or source_item_unreadable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "source_unavailable or source_rate_limited: recorded on this connection only",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "sources.import",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/sources/drive/callback": {
+   "get": {
+    "operationId": "driveCallback",
+    "summary": "Return of Google consent. Only the account that started it, still holding sources.manage, completes it; the state is single use. Redirects to /fuentes.",
+    "responses": {
+     "302": {
+      "description": "Redirect to /fuentes?autorizada={connection} or /fuentes?error={code}"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "code",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "error",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -1682,6 +2328,486 @@
        "string",
        "null"
       ]
+     }
+    }
+   },
+   "Origin": {
+    "type": "object",
+    "description": "Where a document comes from. The copy stays usable whatever the connection state.",
+    "required": [
+     "kind",
+     "name"
+    ],
+    "properties": {
+     "kind": {
+      "enum": [
+       "library",
+       "google-drive",
+       "local-folder"
+      ]
+     },
+     "connection": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "provider": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "connectionState": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "availability": {
+      "enum": [
+       "available",
+       "missing",
+       "unreadable",
+       null
+      ]
+     },
+     "link": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "importedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "item": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "Provenance": {
+    "type": "object",
+    "description": "Recorded per import (Anexo v0.3).",
+    "required": [
+     "provider",
+     "connection",
+     "item",
+     "sourceMime",
+     "storedMime",
+     "exported",
+     "sha256",
+     "size"
+    ],
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "connection": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "alias": {
+      "type": "string"
+     },
+     "account": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "item": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "link": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sourceMime": {
+      "type": "string"
+     },
+     "storedMime": {
+      "type": "string"
+     },
+     "exported": {
+      "type": "boolean"
+     },
+     "revision": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "modifiedAt": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sha256": {
+      "type": "string"
+     },
+     "size": {
+      "type": "integer"
+     }
+    }
+   },
+   "SourceConnection": {
+    "type": "object",
+    "required": [
+     "id",
+     "provider",
+     "alias",
+     "state",
+     "capabilities",
+     "canImport"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "provider": {
+      "enum": [
+       "google-drive",
+       "local-folder"
+      ]
+     },
+     "providerName": {
+      "type": "string"
+     },
+     "alias": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "needs_authorization",
+       "active",
+       "disabled",
+       "disconnected"
+      ]
+     },
+     "account": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "root": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "items": {
+      "type": "integer"
+     },
+     "capabilities": {
+      "type": "object",
+      "properties": {
+       "browse": {
+        "type": "boolean"
+       },
+       "pick": {
+        "type": "boolean"
+       },
+       "originalLink": {
+        "type": "boolean"
+       }
+      }
+     },
+     "canImport": {
+      "type": "boolean"
+     },
+     "lastUsedAt": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "createdAt": {
+      "type": "string"
+     },
+     "authorizedAt": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lastError": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lastErrorAt": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "SourceList": {
+    "type": "object",
+    "properties": {
+     "library": {
+      "type": "object"
+     },
+     "providers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "key": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "available": {
+         "type": "boolean"
+        },
+        "simulated": {
+         "type": "boolean"
+        },
+        "roots": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     "connections": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SourceConnection"
+      }
+     }
+    }
+   },
+   "SourceConnectionRequest": {
+    "type": "object",
+    "required": [
+     "provider",
+     "alias"
+    ],
+    "properties": {
+     "provider": {
+      "enum": [
+       "google-drive",
+       "local-folder"
+      ]
+     },
+     "alias": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "root": {
+      "type": "string",
+      "description": "Operator root name (local folder)"
+     }
+    }
+   },
+   "SourceConnectionPatch": {
+    "type": "object",
+    "properties": {
+     "alias": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    }
+   },
+   "SourceAuthorizeRequest": {
+    "type": "object",
+    "properties": {
+     "account": {
+      "type": "string",
+      "description": "Optional Google account hint"
+     }
+    }
+   },
+   "SourceEntries": {
+    "type": "object",
+    "properties": {
+     "folder": {
+      "type": "string"
+     },
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "folder": {
+         "type": "boolean"
+        },
+        "size": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "modifiedAt": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "supported": {
+         "type": "boolean"
+        }
+       }
+      }
+     }
+    }
+   },
+   "PickerSession": {
+    "type": "object",
+    "required": [
+     "mode",
+     "accessToken"
+    ],
+    "properties": {
+     "mode": {
+      "enum": [
+       "google",
+       "simulated"
+      ]
+     },
+     "accessToken": {
+      "type": "string"
+     },
+     "developerKey": {
+      "type": "string"
+     },
+     "appId": {
+      "type": "string"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "account": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "origin": {
+      "type": "string"
+     }
+    }
+   },
+   "SourceImportRequest": {
+    "type": "object",
+    "required": [
+     "request",
+     "item"
+    ],
+    "properties": {
+     "request": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Client-generated id; repeating it replays the result"
+     },
+     "item": {
+      "type": "string",
+      "description": "Drive file id or relative path in the folder"
+     }
+    }
+   },
+   "SourceImportResult": {
+    "type": "object",
+    "required": [
+     "request",
+     "document",
+     "version",
+     "outcome",
+     "provenance"
+    ],
+    "properties": {
+     "request": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "document": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "version": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "label": {
+      "type": "string"
+     },
+     "job": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "reused": {
+      "type": "boolean"
+     },
+     "outcome": {
+      "enum": [
+       "new_document",
+       "new_version",
+       "reuse_version"
+      ]
+     },
+     "status": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sameContentAs": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     "provenance": {
+      "$ref": "#/components/schemas/Provenance"
      }
     }
    }

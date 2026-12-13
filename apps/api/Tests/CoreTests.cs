@@ -215,3 +215,132 @@ public class UploadTests
         Assert.False(Import.CanRetry("done"));
     }
 }
+
+public class SourceTests
+{
+    static readonly IReadOnlySet<string> All = Uploads.Enabled(null);
+    static SourceFile Drive(string mime, string name = "Archivo", long? size = null, bool trashed = false, bool download = true) =>
+        new("abc", name, mime, size, "1", null, null, trashed, download);
+
+    [Theory]
+    [InlineData(DriveFiles.GoogleDoc, "Contrato", ".docx", true, "Contrato.docx")]
+    [InlineData(DriveFiles.GoogleSheet, "Costos", ".xlsx", true, "Costos.xlsx")]
+    [InlineData("application/pdf", "Política.pdf", ".pdf", false, "Política.pdf")]
+    [InlineData("application/pdf", "sin extensión", ".pdf", false, "sin extensión.pdf")]
+    [InlineData("image/jpeg", "foto.jpeg", ".jpeg", false, "foto.jpeg")]
+    [InlineData("image/jpeg", "foto.png", ".jpg", false, "foto.jpg")]
+    [InlineData("image/tiff", "escaneo.TIF", ".tif", false, "escaneo.TIF")]
+    [InlineData(DriveFiles.GoogleDoc, "a/b\\c", ".docx", true, "abc.docx")]
+    public void Drive_items_are_downloaded_or_exported_by_type(string mime, string name, string extension, bool export, string filename)
+    {
+        var plan = DriveFiles.Plan(Drive(mime, name), All)!;
+        Assert.Equal((extension, export, filename), (plan.Extension, plan.Export, plan.Filename));
+        Assert.Equal(Uploads.Known[extension].ContentType, plan.StoredMime);
+    }
+
+    [Theory]
+    [InlineData("application/vnd.google-apps.presentation")]
+    [InlineData("application/vnd.google-apps.folder")]
+    [InlineData("application/msword")]
+    [InlineData("text/plain")]
+    public void Other_drive_types_are_refused(string mime) => Assert.Null(DriveFiles.Plan(Drive(mime), All));
+
+    [Fact]
+    public void Disabled_formats_are_refused_for_sources_too()
+    {
+        var onlyPdf = Uploads.Enabled("pdf");
+        Assert.Null(DriveFiles.Plan(Drive(DriveFiles.GoogleSheet), onlyPdf));
+        Assert.Null(LocalPaths.Plan(Drive("x", "costos.xlsx"), onlyPdf));
+        Assert.NotNull(LocalPaths.Plan(Drive("x", "politica.PDF"), onlyPdf));
+    }
+
+    [Fact]
+    public void Trashed_unreadable_or_large_items_are_refused()
+    {
+        Assert.Equal("source_item_missing", DriveFiles.Check(Drive("application/pdf", trashed: true), 10));
+        Assert.Equal("source_item_unreadable", DriveFiles.Check(Drive("application/pdf", download: false), 10));
+        Assert.Equal("too_large", DriveFiles.Check(Drive("application/pdf", size: 11), 10));
+        Assert.Equal("unsupported_format", DriveFiles.Check(Drive(DriveFiles.Folder), 10));
+        Assert.Null(DriveFiles.Check(Drive(DriveFiles.GoogleDoc), 10));
+    }
+
+    [Theory]
+    [InlineData("informes/2026/costos.xlsx", 3)]
+    [InlineData("costos.xlsx", 1)]
+    [InlineData("", 0)]
+    [InlineData("../costos.xlsx", -1)]
+    [InlineData("informes/../../x", -1)]
+    [InlineData("/etc/passwd", -1)]
+    [InlineData("informes//x", -1)]
+    [InlineData("informes/./x", -1)]
+    [InlineData("a\\b", -1)]
+    [InlineData("C:/x", -1)]
+    public void Local_ids_are_relative_paths_that_cannot_escape(string id, int segments) =>
+        Assert.Equal(segments, LocalPaths.Segments(id)?.Count ?? -1);
+
+    [Fact]
+    public void Resolved_paths_stay_inside_the_root()
+    {
+        Assert.True(LocalPaths.Inside("/srv/docs", "/srv/docs/a.pdf", '/'));
+        Assert.True(LocalPaths.Inside("/srv/docs", "/srv/docs", '/'));
+        Assert.False(LocalPaths.Inside("/srv/docs", "/srv/docs2/a.pdf", '/'));
+        Assert.False(LocalPaths.Inside("/srv/docs", "/etc/passwd", '/'));
+    }
+
+    [Fact]
+    public void Operator_roots_are_named_paths()
+    {
+        var roots = LocalPaths.Roots(" compartida=/srv/a ; archivo=/srv/b;mala ruta=/x;=/y;vacia= ");
+        Assert.Equal(new[] { "archivo", "compartida" }, roots.Keys.Order());
+        Assert.Equal("/srv/a", roots["compartida"]);
+        Assert.Empty(LocalPaths.Roots(null));
+    }
+
+    [Fact]
+    public void Only_active_connections_import()
+    {
+        Assert.Null(Connections.CanImport(Connections.Active));
+        Assert.Equal("source_disabled", Connections.CanImport(Connections.Disabled));
+        Assert.Equal("source_not_authorized", Connections.CanImport(Connections.Disconnected));
+        Assert.Equal("source_not_authorized", Connections.CanImport(Connections.NeedsAuthorization));
+        Assert.Equal(Connections.NeedsAuthorization, Connections.InitialState(Providers.Drive));
+        Assert.Equal(Connections.Active, Connections.InitialState(Providers.Local));
+        Assert.Equal(Connections.NeedsAuthorization, Connections.Enabled(Providers.Drive, hasCredential: false));
+        Assert.Equal(Connections.Active, Connections.Enabled(Providers.Drive, hasCredential: true));
+        Assert.Equal(Connections.Active, Connections.Enabled(Providers.Local, hasCredential: false));
+        Assert.Equal("invalid_alias", Connections.ValidateAlias(" "));
+        Assert.Equal("invalid_alias", Connections.ValidateAlias(new string('a', 81)));
+        Assert.Null(Connections.ValidateAlias("Drive de Norte"));
+    }
+
+    [Theory]
+    [InlineData(Providers.Drive, "1AbC_d-9", true)]
+    [InlineData(Providers.Drive, "../x", false)]
+    [InlineData(Providers.Drive, "", false)]
+    [InlineData(Providers.Local, "a/b.pdf", true)]
+    [InlineData(Providers.Local, "", false)]
+    [InlineData(Providers.Local, "../b.pdf", false)]
+    [InlineData("ftp", "x", false)]
+    public void Item_ids_are_checked_per_provider(string provider, string id, bool valid) =>
+        Assert.Equal(valid, SourceImport.ValidItem(provider, id));
+
+    [Fact]
+    public void Re_importing_follows_the_linked_document()
+    {
+        var doc = Guid.NewGuid();
+        Assert.Equal("new_document", SourceImport.OutcomeName(SourceImport.Decide(null, false)));
+        Assert.Equal("new_version", SourceImport.OutcomeName(SourceImport.Decide(doc, false)));
+        Assert.Equal("reuse_version", SourceImport.OutcomeName(SourceImport.Decide(doc, true)));
+        Assert.Equal(new[] { "documents.write", "sources.import" }, SourceImport.JobPermissions);
+    }
+
+    [Theory]
+    [InlineData("admin", "sources.manage", Decision.Allowed)]
+    [InlineData("admin", "sources.import", Decision.Forbidden)]
+    [InlineData("editor", "sources.import", Decision.Allowed)]
+    [InlineData("editor", "sources.manage", Decision.Forbidden)]
+    [InlineData("reader", "sources.read", Decision.Allowed)]
+    [InlineData("reader", "sources.import", Decision.Forbidden)]
+    public void Sources_have_their_own_permissions(string role, string permission, Decision expected) =>
+        Assert.Equal(expected, Access.Authorize(role, permission));
+}
