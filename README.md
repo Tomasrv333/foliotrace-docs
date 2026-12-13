@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 incluye una interfaz en español con búsqueda local sobre ocho registros ficticios, seis rutas y un chat ilustrativo. H0.1 añade un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector, responde con una cita y la abre en un visor HTML. La interfaz web, la API y la autenticación todavía no usan ese flujo. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
@@ -8,12 +8,27 @@ Requisitos: Docker Compose v2, Node 24 con npm, SDK .NET 10.0.405, Python 3.12 y
 
 ~~~sh
 test -f .env || (umask 077; echo POSTGRES_PASSWORD=$(openssl rand -hex 24) > .env)
+set -a; . ./.env; set +a
+export FOLIO_OBJECTS_DIR=$PWD/var/objects Folio__Objects=$PWD/var/objects ASPNETCORE_ENVIRONMENT=Development
+export Folio__Oidc__Authority=http://127.0.0.1:5090 Folio__Oidc__ClientId=folio-dev Folio__Oidc__ClientSecret=folio-dev-secret
+mkdir -p var/objects
+node infra/oidc-dev.mjs &
 docker compose up -d --wait --build
 for m in infra/0*.sql; do docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$m"; done
 dotnet restore apps/api/Host --locked-mode
 dotnet build apps/api/Host --no-restore
 dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080
 ~~~
+
+infra/oidc-dev.mjs es un emisor OIDC simulado para desarrollo y CI: pide un correo y lo devuelve verificado. Para Google real, registrar un cliente web con la redirect URI exacta `<origen web>/api/app/auth/callback` y exportar `Folio__Oidc__ClientId`, `Folio__Oidc__ClientSecret` y `Folio__PublicOrigin` sin `Folio__Oidc__Authority`. Fuera de Development la cookie de sesión exige HTTPS. La base se publica solo en 127.0.0.1 para la API del host.
+
+El acceso es solo por invitación, también para el primer propietario. Con la API compilada, crear un espacio y su invitación:
+
+~~~sh
+dotnet run --project apps/api/Host --no-build -- invite --space-name "Estudio Norte" --email ana@norte.example --role owner
+~~~
+
+La orden imprime el enlace /invitacion#token, de un solo uso. Abrirlo, entrar con ese correo y aceptar. Desde Miembros se invita al resto.
 
 En otra terminal, desde la raíz:
 
@@ -24,7 +39,7 @@ npm run build
 npm start -- -H 127.0.0.1
 ~~~
 
-Abrir http://127.0.0.1:3000. Para desarrollo usar npm run dev -- -H 127.0.0.1 en lugar del arranque de producción. Detener los procesos con Ctrl+C y ejecutar docker compose down para conservar los volúmenes. La base y el worker permanecen dentro de la red de Compose.
+Abrir http://127.0.0.1:3000. Next.js reenvía /api a la API (FOLIO_API, por defecto http://127.0.0.1:5080) para que el navegador use un solo origen. Para desarrollo usar npm run dev -- -H 127.0.0.1 en lugar del arranque de producción. Detener los procesos con Ctrl+C y ejecutar docker compose down para conservar los volúmenes. La base y el worker permanecen dentro de la red de Compose.
 
 ## Verificación
 
@@ -37,11 +52,15 @@ python -m pip install -r evals/requirements.txt
 python evals/corpus.py
 python infra/verify.py
 docker compose ps
+dotnet run --project apps/api/Tests
+node apps/api/e2e/h1.mjs
 cd apps/web
 npm audit
 npx playwright install chromium
 npm test
 ~~~
+
+apps/api/e2e/h1.mjs es la validación de salida de H1. Crea dos empresas con el operador, siembra los mismos PDF con los mismos identificadores en ambas (python -m folio.seed en el worker) y comprueba inicio de sesión con PKCE, invitaciones de un solo uso, la matriz RBAC de 17 rutas por cinco perfiles contra el contrato, que búsqueda, citas y archivos no crucen espacios, RLS, parámetros, auditoría, revocación y verificación de origen. Escribe out/h1.json y out/h1-fixture.json, que usa npm test para recorrer la interfaz con un propietario, un lector y una cuenta sin invitación. Ver docs/adr/003-identidad-rbac-h1.md.
 
 Con Chromium instalado se puede omitir la descarga y ejecutar CHROMIUM=/usr/bin/chromium npm test. El flujo de GitHub Actions reproduce las pruebas en un entorno nuevo. El control de secretos es heurístico. Revisar el diff antes de publicar.
 

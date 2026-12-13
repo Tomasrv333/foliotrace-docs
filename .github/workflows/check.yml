@@ -5,6 +5,14 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      # Private objects on a host path so the API (on the host) serves what the worker stored.
+      FOLIO_OBJECTS_DIR: ${{ github.workspace }}/var/objects
+      ASPNETCORE_ENVIRONMENT: Development
+      Folio__Objects: ${{ github.workspace }}/var/objects
+      Folio__Oidc__Authority: http://127.0.0.1:5090
+      Folio__Oidc__ClientId: folio-dev
+      Folio__Oidc__ClientSecret: folio-dev-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +26,8 @@ jobs:
           python-version: '3.12'
       - run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          mkdir -p "$FOLIO_OBJECTS_DIR" out
+          node infra/oidc-dev.mjs &
           docker compose up -d --wait --build
           for migration in infra/0*.sql; do
             docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$migration"
@@ -25,13 +35,16 @@ jobs:
           python -m pip install -r evals/requirements.txt
           python evals/corpus.py
           dotnet restore apps/api/Host --locked-mode
+          dotnet restore apps/api/Tests --locked-mode
           dotnet build apps/api/Host --no-restore
+          dotnet run --project apps/api/Tests --no-restore
           dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080 &
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5080/health
           python infra/verify.py
           docker compose run --rm -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests
           mkdir -p out
           docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.demo --evals /evals --out /out
+          node apps/api/e2e/h1.mjs
       - working-directory: apps/web
         run: |
           npm ci
@@ -46,5 +59,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-demo
+          name: h0.1-h1
           path: out/

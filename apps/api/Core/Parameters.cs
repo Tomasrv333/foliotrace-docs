@@ -1,0 +1,97 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace FolioTrace.Core;
+
+public enum ParameterKind { Integer, Number, Choice, Text }
+
+/// <summary>Typed parameter definition. Instance limits bound what a space may choose.</summary>
+public record ParameterDefinition(
+    string Key, string Title, string Effect, ParameterKind Kind, JsonNode Default,
+    double Min = 0, double Max = 0, IReadOnlyList<string>? Choices = null, int MaxLength = 0);
+
+public record ParameterError(string Key, string Code);
+
+public static class Parameters
+{
+    static readonly string[] Modes = ["disabled", "suggest", "confirm", "execute"];
+
+    public static readonly IReadOnlyList<ParameterDefinition> Definitions =
+    [
+        new("search.defaultScope", "Ámbito de búsqueda", "Alcance que usa una consulta si no se elige otro.",
+            ParameterKind.Choice, "space", Choices: ["space", "folder", "document"]),
+        new("retrieval.topK", "Fragmentos recuperados", "Máximo de fragmentos evaluados por consulta.",
+            ParameterKind.Integer, 3, 1, 20),
+        new("retrieval.minSimilarity", "Similitud mínima", "Por debajo de este valor se responde que falta evidencia.",
+            ParameterKind.Number, 0.35, 0.05, 0.95),
+        new("limits.uploadMb", "Tamaño máximo de carga", "Megabytes por archivo, dentro del máximo de la instancia.",
+            ParameterKind.Integer, 25, 1, 100),
+        new("agent.instructions", "Instrucciones del agente", "Contexto de comportamiento. No concede permisos.",
+            ParameterKind.Text, "", MaxLength: 2000),
+        new("agent.mode.suggestMetadata", "Sugerir nombre, etiquetas o carpeta", "Modo del agente para esta acción.",
+            ParameterKind.Choice, "suggest", Choices: ["disabled", "suggest"]),
+        new("agent.mode.writeMetadata", "Escribir metadatos", "Modo del agente para esta acción.",
+            ParameterKind.Choice, "confirm", Choices: ["disabled", "suggest", "confirm"]),
+        new("agent.mode.moveDocument", "Mover un documento", "Modo del agente para esta acción.",
+            ParameterKind.Choice, "confirm", Choices: ["disabled", "suggest", "confirm"]),
+        new("agent.mode.uploadFile", "Cargar un archivo elegido", "Modo del agente para esta acción.",
+            ParameterKind.Choice, "execute", Choices: Modes),
+    ];
+
+    public static JsonObject Defaults()
+    {
+        var result = new JsonObject();
+        foreach (var d in Definitions) result[d.Key] = d.Default.DeepClone();
+        return result;
+    }
+
+    /// <summary>
+    /// Validates a full or partial settings object. Unknown keys and out-of-range values are
+    /// rejected. Missing keys take the default, so the result is always complete.
+    /// </summary>
+    public static (JsonObject Settings, IReadOnlyList<ParameterError> Errors) Validate(JsonObject? input)
+    {
+        var errors = new List<ParameterError>();
+        var result = Defaults();
+        if (input is null) return (result, [new("", "required")]);
+        foreach (var (key, value) in input)
+        {
+            var d = Definitions.FirstOrDefault(x => x.Key == key);
+            if (d is null) { errors.Add(new(key, "unknown")); continue; }
+            var code = Check(d, value);
+            if (code is not null) errors.Add(new(key, code));
+            else result[key] = d.Kind switch
+            {
+                ParameterKind.Integer => JsonValue.Create((int)Number(value!)),
+                ParameterKind.Number => JsonValue.Create(Number(value!)),
+                _ => value!.DeepClone(),
+            };
+        }
+        return (result, errors);
+    }
+
+    /// <summary>Reads a numeric setting whatever its JSON backing.</summary>
+    public static double Number(JsonNode node) => double.Parse(node.ToJsonString(), CultureInfo.InvariantCulture);
+
+    static string? Check(ParameterDefinition d, JsonNode? value)
+    {
+        if (value is not JsonValue v) return "type";
+        switch (d.Kind)
+        {
+            case ParameterKind.Integer or ParameterKind.Number:
+                if (v.GetValueKind() != JsonValueKind.Number) return "type";
+                var n = double.Parse(v.ToJsonString(), CultureInfo.InvariantCulture);
+                if (d.Kind == ParameterKind.Integer && n != Math.Floor(n)) return "type";
+                return n < d.Min || n > d.Max ? "range" : null;
+            case ParameterKind.Choice:
+                if (!v.TryGetValue<string>(out var s)) return "type";
+                return d.Choices!.Contains(s) ? null : "choice";
+            case ParameterKind.Text:
+                if (!v.TryGetValue<string>(out var t)) return "type";
+                return t.Length > d.MaxLength ? "length" : null;
+            default:
+                return "type";
+        }
+    }
+}
