@@ -82,7 +82,7 @@ try {
     const nav = page.locator("nav");
     await nav.getByRole("link", { name: "Biblioteca" }).waitFor();
     await page.locator(".record").first().waitFor();
-    assert.equal(await page.getByRole("button", { name: "Subir PDF" }).count(), 0, "reader cannot upload");
+    assert.equal(await page.getByRole("button", { name: "Subir archivo" }).count(), 0, "reader cannot upload");
     assert.equal(await page.getByRole("button", { name: /nueva revisión/ }).count(), 0);
     for (const hidden of ["Miembros", "Parámetros", "Auditoría"])
       assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
@@ -110,9 +110,9 @@ try {
     const notice = page.locator(".notice");
     const bytes = Buffer.concat([readFileSync("../../evals/v2.pdf"), Buffer.from("\n% smoke\n")]);
     const file = { name: "Reglamento de viajes.pdf", mimeType: "application/pdf", buffer: bytes };
-    await page.getByRole("button", { name: "Subir PDF" }).waitFor();
+    await page.getByRole("button", { name: "Subir archivo" }).waitFor();
     await page.locator('input[type="file"]').setInputFiles({ ...file, name: "notas.pdf", buffer: Buffer.from("no es un pdf") });
-    await page.getByRole("alert").getByText(/no es un PDF/).waitFor();
+    await page.getByRole("alert").getByText(/no corresponde a su extensión/).waitFor();
     await page.locator('input[type="file"]').setInputFiles(file);
     await notice.getByText(/está lista como v1/).waitFor({ timeout: 60000 });
     const row = page.locator(".record", { hasText: "Reglamento de viajes" });
@@ -128,6 +128,49 @@ try {
     if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/biblioteca-carga.png` });
     await context.close();
     console.log("OK carga de PDF y reimportación sin duplicar");
+  }
+  {
+    // H2.2: an image and a workbook through the library; their citations open the region and the range.
+    const { context, page } = await signIn(1024, fixture.owner);
+    const notice = page.locator(".notice");
+    const input = page.locator('input[type="file"]');
+    await page.getByRole("button", { name: "Subir archivo" }).waitFor();
+    await input.setInputFiles({ name: "Recibo de caja.png", mimeType: "image/png", buffer: readFileSync("../../evals/h2.2/recibo.png") });
+    await notice.getByText(/«Recibo de caja.png» está lista como v1/).waitFor({ timeout: 120000 });
+    await input.setInputFiles({
+      name: "Costos del trimestre.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: readFileSync("../../evals/h2.2/costos.xlsx"),
+    });
+    await notice.getByText(/«Costos del trimestre.xlsx» está lista como v1/).waitFor({ timeout: 120000 });
+    const row = page.locator(".record", { hasText: "Costos del trimestre" });
+    assert.equal(await row.locator(".format").getAttribute("data-kind"), "XLSX");
+
+    await page.getByRole("searchbox").fill("¿Cuál es el total pagado en el recibo?");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: /^\[\d\] Recibo de caja · v1 · p\. 1/ }).first().click();
+    const dialog = page.getByRole("dialog");
+    const image = dialog.locator(".shot img");
+    await image.waitFor();
+    await page.waitForFunction(() => document.querySelector("dialog .shot img")?.naturalWidth > 0);
+    const region = await dialog.getByRole("img", { name: /Región citada/ }).boundingBox();
+    const box = await image.boundingBox();
+    assert(region.width > 20 && region.x >= box.x && region.x + region.width <= box.x + box.width + 1, "region drawn on the image");
+    await dialog.getByText(/Texto reconocido por OCR/).waitFor();
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/cita-imagen.png` });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+
+    await page.getByRole("searchbox").fill("¿Cuánto costó la papelería en enero?");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: /Costos del trimestre · v1 · Costos!B5:D5/ }).click();
+    await dialog.getByRole("table", { name: "Celdas citadas Costos!B5:D5" }).getByText("Papelería").waitFor();
+    assert(await noOverflow(page));
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/cita-hoja.png` });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await context.close();
+    console.log("OK imagen y hoja de cálculo con su evidencia");
   }
 } finally {
   await browser.close();

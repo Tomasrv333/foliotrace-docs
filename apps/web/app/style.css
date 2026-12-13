@@ -342,7 +342,8 @@ main p {
 [data-kind="DOCX"] {
   color: #265ea2;
 }
-[data-kind="PNG"] {
+[data-kind="PNG"],
+[data-kind="IMG"] {
   color: #734995;
 }
 .source {
@@ -883,4 +884,65 @@ main p.notice[role="status"] {
 .row-action:hover:not(:disabled) {
   color: var(--ink);
   background: var(--hover);
+}
+
+/* H2.2 · evidence by format */
+dialog.wide {
+  width: min(760px, 94vw);
+}
+.shot {
+  position: relative;
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  line-height: 0;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  object-fit: contain;
+  object-position: left top;
+}
+.shot .region {
+  position: absolute;
+  border: 2px solid #c2410c;
+  background: #ffe4ca55;
+  border-radius: 2px;
+}
+.cells {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.cells table {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.cells th,
+.cells td {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+.cells th {
+  background: var(--wash);
+  font-weight: 560;
+}
+.formulas {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.formulas code {
+  font-size: 12px;
+}
+.paper .note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted, #5b6066);
+  line-height: 1.5;
 }

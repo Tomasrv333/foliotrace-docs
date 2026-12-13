@@ -136,7 +136,15 @@ public class UploadTests
     [InlineData("politica.pdf", 1000L, "application/pdf", null)]
     [InlineData("POLITICA.PDF", 1000L, "", null)]
     [InlineData("politica.pdf", 1000L, "application/msword", "unsupported_format")]
-    [InlineData("politica.docx", 1000L, null, "unsupported_format")]
+    [InlineData("contrato.docx", 1000L, null, null)]
+    [InlineData("costos.xlsx", 1000L, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", null)]
+    [InlineData("recibo.PNG", 1000L, "image/png", null)]
+    [InlineData("acta.jpeg", 1000L, "application/octet-stream", null)]
+    [InlineData("inventario.tif", 1000L, "image/tiff", null)]
+    [InlineData("recibo.png", 1000L, "image/jpeg", "unsupported_format")]
+    [InlineData("macros.xlsm", 1000L, null, "unsupported_format")]
+    [InlineData("antiguo.doc", 1000L, null, "unsupported_format")]
+    [InlineData("notas.txt", 1000L, null, "unsupported_format")]
     [InlineData("sin-extension", 1000L, null, "unsupported_format")]
     [InlineData("../../etc/passwd.pdf", 1000L, null, "invalid_filename")]
     [InlineData("a\u0000b.pdf", 1000L, null, "invalid_filename")]
@@ -145,6 +153,33 @@ public class UploadTests
     [InlineData("politica.pdf", 25L * 1024 * 1024 + 1, null, "too_large")]
     public void Declared_upload_is_validated_before_any_byte(string name, long size, string? type, string? expected) =>
         Assert.Equal(expected, Uploads.Validate(name, size, type, Max));
+
+    [Fact]
+    public void Enabled_formats_come_from_the_setting()
+    {
+        Assert.Equal(Uploads.Known.Count, Uploads.Enabled(null).Count);
+        var only = Uploads.Enabled(" pdf, .PNG ,xlsm, docx ");
+        Assert.Equal(new[] { ".docx", ".pdf", ".png" }, only.Order());
+        Assert.Equal("unsupported_format", Uploads.Validate("costos.xlsx", 10, null, Max, only));
+        Assert.Null(Uploads.Validate("recibo.png", 10, null, Max, only));
+    }
+
+    [Fact]
+    public void Each_format_has_its_signature()
+    {
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0];
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+        Assert.True(Uploads.LooksLike(".png", png));
+        Assert.False(Uploads.LooksLike(".jpg", png));
+        Assert.True(Uploads.LooksLike(".jpeg", jpeg));
+        Assert.True(Uploads.LooksLike(".tiff", "II*\u0000\u0008"u8));
+        Assert.True(Uploads.LooksLike(".tif", "MM\u0000*"u8));
+        Assert.True(Uploads.LooksLike(".docx", "PK\u0003\u0004rest"u8));
+        Assert.True(Uploads.LooksLike(".xlsx", "PK\u0003\u0004rest"u8));
+        Assert.False(Uploads.LooksLike(".docx", "%PDF-1.7"u8));
+        Assert.False(Uploads.LooksLike(".pdf", png));
+        Assert.False(Uploads.LooksLike(".txt", "hola"u8));
+    }
 
     [Fact]
     public void Signature_is_read_from_the_bytes()
@@ -160,6 +195,8 @@ public class UploadTests
     {
         var (s, d, v) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         Assert.Equal($"{s}/{d}/{v}.pdf", Uploads.ObjectKey(s, d, v));
+        Assert.Equal($"{s}/{d}/{v}.tiff", Uploads.ObjectKey(s, d, v, ".tiff"));
+        Assert.Throws<ArgumentException>(() => Uploads.ObjectKey(s, d, v, "/../x"));
         Assert.Equal("Política de gastos", Uploads.Title("Política de gastos.pdf", null));
         Assert.Equal("Título elegido", Uploads.Title("x.pdf", " Título elegido "));
         Assert.Equal("v3", Uploads.Label(2));

@@ -1033,7 +1033,7 @@
     "operationId": "getVersionFile",
     "responses": {
      "200": {
-      "description": "Original bytes, private no-store"
+      "description": "Original bytes, private no-store. PDF inline; DOCX, XLSX and images as attachment"
      },
      "403": {
       "description": "Member without permission",
@@ -1171,11 +1171,12 @@
     "requestBody": {
      "required": true,
      "content": {
-      "application/pdf": {
+      "application/octet-stream": {
        "schema": {
         "type": "string",
         "format": "binary"
-       }
+       },
+       "description": "Any declared type; the format is checked by signature against the extension"
       }
      }
     },
@@ -1411,6 +1412,54 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/documents/{document}/versions/{version}/view": {
+   "get": {
+    "operationId": "getVersionView",
+    "responses": {
+     "200": {
+      "description": "Fixed view a citation opens: the PDF, the stored DOCX rendition (application/pdf) or the upright image page (image/png). 404 for spreadsheets"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "description": "Image page (TIFF frame); default 1"
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -1449,7 +1498,7 @@
      "filename": {
       "type": "string",
       "maxLength": 255,
-      "description": "Display name only. Storage keys come from ids."
+      "description": "Display name only. Its extension selects the format: .pdf, .docx, .xlsx, .png, .jpg, .jpeg, .tif, .tiff (the instance may enable fewer, Folio:Formats). Storage keys come from ids."
      },
      "size": {
       "type": "integer",
@@ -1458,8 +1507,16 @@
      },
      "contentType": {
       "type": "string",
+      "description": "Optional. Empty, application/octet-stream or the type of the extension's format",
       "enum": [
-       "application/pdf"
+       "",
+       "application/octet-stream",
+       "application/pdf",
+       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+       "image/png",
+       "image/jpeg",
+       "image/tiff"
       ]
      },
      "document": {
@@ -1506,6 +1563,14 @@
      "expiresAt": {
       "type": "string",
       "format": "date-time"
+     },
+     "format": {
+      "enum": [
+       "pdf",
+       "docx",
+       "xlsx",
+       "image"
+      ]
      }
     }
    },

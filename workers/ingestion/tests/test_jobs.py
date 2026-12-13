@@ -47,11 +47,11 @@ class Jobs(unittest.TestCase):
         self.other.close()
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def enqueue(self, data: bytes, doc=None) -> dict:
+    def enqueue(self, data: bytes, doc=None, ext="pdf") -> dict:
         """What the API's upload completion commits: pending version, object and job."""
         doc = doc or str(uuid.uuid4())
         version, job = str(uuid.uuid4()), str(uuid.uuid4())
-        key = f"{self.space}/{doc}/{version}.pdf"
+        key = f"{self.space}/{doc}/{version}.{ext}"
         path = self.objects.path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -95,7 +95,7 @@ class Jobs(unittest.TestCase):
         self.assertEqual((s["job"][0], s["version"], s["active"]), ("done", "ready", ids["version"]))
         self.assertGreater(s["fragments"], 0)
         pipeline = self.conn.execute("SELECT DISTINCT pipeline, model FROM fragment WHERE space=%s", (self.space,)).fetchall()
-        self.assertEqual(pipeline, [(jobs.PIPELINE, LexicalHashEmbedder.name)])
+        self.assertEqual(pipeline, [(f"{jobs.PIPELINE}-pdf", LexicalHashEmbedder.name)])
         self.assertEqual(len(self.audit("ingestion.completed")), 1)
         self.assertIsNone(jobs.claim(self.conn, "w1", space=self.space, ahead=AHEAD), "nothing left to run")
 
@@ -126,11 +126,11 @@ class Jobs(unittest.TestCase):
         real = jobs.parse
         calls = []
 
-        def flaky(path):
+        def flaky(path, outdir=None):
             calls.append(path)
             if len(calls) == 1:
                 raise OSError("disk")
-            return real(path)
+            return real(path, outdir)
 
         jobs.parse = flaky
         try:
@@ -142,7 +142,7 @@ class Jobs(unittest.TestCase):
             self.assertEqual(self.state(ids)["job"][:2], ("done", 2))
 
             failing = self.enqueue((EVALS / "v2.pdf").read_bytes(), doc=ids["doc"])
-            jobs.parse = lambda path: (_ for _ in ()).throw(OSError("disk"))
+            jobs.parse = lambda path, outdir=None: (_ for _ in ()).throw(OSError("disk"))
             outcomes = [self.run_next()[1] for _ in range(3)]
             self.assertEqual(outcomes, ["retry", "retry", "error"])
             s = self.state(failing)
@@ -177,6 +177,73 @@ class Jobs(unittest.TestCase):
         late = jobs.process(self.conn, self.objects, LexicalHashEmbedder(), first, "w1")
         self.assertEqual(late, "lost", "the first worker cannot publish or fail the job again")
         self.assertEqual(self.state(ids)["job"][0], "done")
+
+    def test_docx_publishes_its_fixed_view(self):
+        ids = self.enqueue((EVALS / "h2.2" / "contrato.docx").read_bytes(), ext="docx")
+        self.assertEqual(self.run_next()[1], "done")
+        fmt, pages, view_key, view_sha, engine = self.conn.execute(
+            "SELECT format, pages, view_key, view_sha256, engine FROM document_version WHERE space=%s AND id=%s",
+            (self.space, ids["version"])).fetchone()
+        self.assertEqual((fmt, pages), ("docx", 3))
+        self.assertEqual(view_key, f"{self.space}/{ids['doc']}/{ids['version']}.view.pdf")
+        view = self.objects.path(view_key)
+        import hashlib
+        self.assertEqual(hashlib.sha256(view.read_bytes()).hexdigest(), view_sha)
+        self.assertTrue(engine["renderer"].startswith("LibreOffice"))
+        sources = {r[0]["source"]: r[0]["page"] for r in self.conn.execute(
+            "SELECT location FROM fragment WHERE space=%s AND version=%s", (self.space, ids["version"]))}
+        cases = [c for c in json.loads((EVALS / "h2.2" / "casos.json").read_text()) if c["format"] == "docx"]
+        for case in cases:
+            self.assertEqual(sources[case["expect"]["source"]], case["expect"]["page"], case["id"])
+
+    def test_image_views_and_revocation_removes_them(self):
+        ids = self.enqueue((EVALS / "h2.2" / "inventario.tiff").read_bytes(), ext="tiff")
+        views = self.objects.path(f"{self.space}/{ids['doc']}/{ids['version']}.view")
+        seen = []
+
+        def revoke_now(stage, job):
+            self.other.execute("DELETE FROM membership WHERE space=%s AND account=%s", (self.space, self.account))
+
+        real = jobs.publish
+
+        def spy(*args, **kwargs):
+            try:
+                return real(*args, **kwargs)
+            finally:
+                seen.append(views.exists())
+
+        jobs.publish = spy
+        try:
+            _, outcome = self.run_next(hook=revoke_now)
+        finally:
+            jobs.publish = real
+        self.assertEqual(outcome, "revoked")
+        self.assertEqual(seen, [False], "views written for publishing are removed on revocation")
+        self.assertEqual(self.state(ids)["version"], "rejected")
+
+        self.conn.execute("INSERT INTO membership(space,account,role) VALUES (%s,%s,'editor')", (self.space, self.account))
+        ids = self.enqueue((EVALS / "h2.2" / "inventario.tiff").read_bytes(), ext="tiff")
+        self.assertEqual(self.run_next()[1], "done")
+        key = self.conn.execute("SELECT view_key FROM document_version WHERE space=%s AND id=%s",
+                                (self.space, ids["version"])).fetchone()[0]
+        self.assertTrue(key.endswith(".view/"))
+        self.assertEqual(sorted(p.name for p in self.objects.path(key).iterdir()), ["1.png", "2.png"])
+        ocr_blocks = self.conn.execute("SELECT count(*) FROM fragment WHERE space=%s AND version=%s "
+                                       "AND location->>'ocr'='true' AND location->>'unit'='px'",
+                                       (self.space, ids["version"])).fetchone()[0]
+        self.assertEqual(ocr_blocks, 2)
+
+    def test_macro_package_fails_without_retry(self):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(EVALS / "h2.2" / "contrato.docx") as zin, zipfile.ZipFile(buf, "w") as zout:
+            for info in zin.infolist():
+                zout.writestr(info, zin.read(info))
+            zout.writestr("word/vbaProject.bin", b"\0" * 64)
+        ids = self.enqueue(buf.getvalue(), ext="docx")
+        self.assertEqual(self.run_next()[1], "error")
+        self.assertEqual(self.state(ids)["job"], ("error", 1, "macros_present"))
 
     def test_expired_uploads_are_swept(self):
         upload = str(uuid.uuid4())

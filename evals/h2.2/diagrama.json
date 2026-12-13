@@ -1,0 +1,55 @@
+{
+  "file": "diagrama.png",
+  "nodes": [
+    {
+      "label": "Solicitud",
+      "region": [
+        60,
+        180,
+        360,
+        320
+      ]
+    },
+    {
+      "label": "Revisión de Finanzas",
+      "region": [
+        440,
+        180,
+        740,
+        320
+      ]
+    },
+    {
+      "label": "Aprobación",
+      "region": [
+        860,
+        180,
+        1160,
+        320
+      ]
+    },
+    {
+      "label": "Pago",
+      "region": [
+        1240,
+        180,
+        1540,
+        320
+      ]
+    }
+  ],
+  "edges": [
+    [
+      "Solicitud",
+      "Revisión de Finanzas"
+    ],
+    [
+      "Revisión de Finanzas",
+      "Aprobación"
+    ],
+    [
+      "Aprobación",
+      "Pago"
+    ]
+  ]
+}

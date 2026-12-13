@@ -10,7 +10,9 @@ var options = new FolioOptions(
     new Uri(config["Folio:PublicOrigin"] ?? "http://127.0.0.1:3000"),
     Path.GetFullPath(config["Folio:Objects"] ?? "/var/lib/foliotrace/objects"),
     TimeSpan.FromHours(config.GetValue("Folio:SessionHours", 12)),
-    builder.Environment.IsDevelopment());
+    builder.Environment.IsDevelopment(),
+    // D1 is open: the enabled extensions are a setting (default: all of Uploads.Known).
+    Uploads.Enabled(config["Folio:Formats"]));
 
 var connection = config.GetConnectionString("Folio") ?? new NpgsqlConnectionStringBuilder
 {

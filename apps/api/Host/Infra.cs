@@ -8,7 +8,7 @@ using Npgsql;
 using NpgsqlTypes;
 
 /// <summary>Settings read from configuration (environment variables use the Folio__ prefix).</summary>
-sealed record FolioOptions(Uri PublicOrigin, string Objects, TimeSpan SessionLifetime, bool Development)
+sealed record FolioOptions(Uri PublicOrigin, string Objects, TimeSpan SessionLifetime, bool Development, IReadOnlySet<string> Formats)
 {
     public string Origin => PublicOrigin.GetLeftPart(UriPartial.Authority);
 }

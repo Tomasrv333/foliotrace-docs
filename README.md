@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
@@ -51,11 +51,13 @@ python3 -m venv /tmp/folio-venv
 source /tmp/folio-venv/bin/activate
 python -m pip install -r evals/requirements.txt
 python evals/corpus.py
+python evals/formatos.py
 python infra/verify.py
 docker compose ps
 dotnet run --project apps/api/Tests
 node apps/api/e2e/h1.mjs
 node apps/api/e2e/h2.mjs
+node apps/api/e2e/h22.mjs
 cd apps/web
 npm audit
 npx playwright install chromium
@@ -68,9 +70,23 @@ Con Chromium instalado se puede omitir la descarga y ejecutar CHROMIUM=/usr/bin/
 
 ## Biblioteca propia (H2.1)
 
-Un editor o propietario usa Subir PDF en la Biblioteca, o el icono de cada fila para añadir una revisión. La API guarda los bytes en `<FOLIO_OBJECTS_DIR>/.incoming`, comprueba tamaño y firma, y al completar registra la versión pendiente y su trabajo. El worker de Compose (`python server.py`) ejecuta los trabajos: analiza el PDF en un proceso con límites, publica los fragmentos y activa la versión. Para procesar la cola una vez sin el servicio: `docker compose run --rm worker python -m folio.jobs --once`. Subir los mismos bytes al mismo documento no crea otra versión. Un error queda visible en la fila y se puede reintentar.
+Un editor o propietario usa Subir archivo en la Biblioteca, o el icono de cada fila para añadir una revisión. La API guarda los bytes en `<FOLIO_OBJECTS_DIR>/.incoming`, comprueba tamaño y firma, y al completar registra la versión pendiente y su trabajo. El worker de Compose (`python server.py`) ejecuta los trabajos: analiza el PDF en un proceso con límites, publica los fragmentos y activa la versión. Para procesar la cola una vez sin el servicio: `docker compose run --rm worker python -m folio.jobs --once`. Subir los mismos bytes al mismo documento no crea otra versión. Un error queda visible en la fila y se puede reintentar.
 
 apps/api/e2e/h2.mjs es la validación de salida de H2.1: carga y publicación, la misma solicitud repetida y concurrente, bytes repetidos, validación de formato, tamaño y sesión, reintentos, revocación por baja y por cambio de rol con la importación pendiente (detiene y arranca el worker) y aislamiento por API y RLS. Escribe out/h2.json. Las pruebas del worker incluyen los casos con base de datos (revocación mientras se analiza, lease vencido, reintentos y barrido de cargas). Ver docs/adr/004-biblioteca-propia-h2.1.md.
+
+## Formatos (H2.2)
+
+La biblioteca acepta `.pdf`, `.docx`, `.xlsx`, `.png`, `.jpg`, `.jpeg`, `.tif` y `.tiff`. Para habilitar menos, exportar `Folio__Formats=pdf,docx` en la API y `FOLIO_FORMATS` con la misma lista en el worker. La API comprueba la firma de los bytes según la extensión; el worker comprueba el paquete, rechaza macros y aplica límites. El worker de Compose incluye Tesseract 5.3 y LibreOffice 24.2: las páginas PDF sin texto y las imágenes pasan por OCR, y cada DOCX se renderiza una vez a una vista fija que se guarda con la versión. Las citas llevan página y región en la unidad del formato (puntos, píxeles o celdas), el bloque de origen del DOCX o la hoja y el rango del XLSX. `GET .../versions/{version}/view` abre la vista que corresponde a la cita.
+
+Con la base migrada y el worker reconstruido (`docker compose up -d --build`), desde la raíz:
+
+~~~sh
+docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.matrix --evals /evals --out /out
+docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.diagrams --evals /evals --out /out
+node apps/api/e2e/h22.mjs
+~~~
+
+folio.matrix aplica la matriz v0.2 a los archivos ficticios de evals/h2.2 (generados con `python evals/formatos.py --generate`) y escribe out/h2.2.json y una imagen anotada por caso en out/h2.2/; debe terminar con passed true. folio.diagrams evalúa aparte la interpretación de diagramas y escribe out/h2.2-diagramas.json. apps/api/e2e/h22.mjs repite el flujo por la API y escribe out/h22.json. Ver docs/adr/005-formatos-h2.2.md.
 
 ## Ensayo H0.1
 

@@ -1,14 +1,15 @@
-"""H2.1 ingestion jobs for the own library.
+"""Ingestion jobs for the own library (H2.1, formats since H2.2).
 
 The API commits the pending version and its job in one transaction (the job table is the
-outbox). This worker claims a job with a lease, parses the PDF in a limited child process,
-embeds the blocks and publishes the version atomically. Before publishing it re-checks, with a
+outbox). This worker claims a job with a lease, parses the file (PDF with selective OCR, DOCX with
+a fixed rendition, XLSX, images with OCR) in a limited child process, embeds the blocks and
+publishes the version atomically, with its derived view when the format needs one. Before publishing it re-checks, with a
 share lock on the membership row, that the person who requested the import still holds
 documents.write in the space. If not, the import is revoked: no fragment is published, the
 version is rejected, its object is deleted and the event is audited.
 
 Failures are retried with exponential backoff up to max_attempts. Errors that the same bytes
-would repeat (unreadable PDF, limits) fail at once. Only error codes are stored or logged,
+would repeat (unreadable file, limits, macros, no text) fail at once. Only error codes are stored or logged,
 never document content.
 
     python -m folio.jobs [--once]
@@ -19,25 +20,28 @@ import json
 import logging
 import os
 import resource
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import psycopg
 
-from . import sandbox
+from . import formats, sandbox
 from .embed import Embedder, LexicalHashEmbedder
 from .store import Objects, fragment_id, vector_literal
 
-PIPELINE = "h2.1-native-pdf"
+PIPELINE = "h2.2"
 REQUIRED = "documents.write"
 LIMITS = {
     "pages": int(os.environ.get("FOLIO_MAX_PAGES", "500")),
     "seconds": int(os.environ.get("FOLIO_PARSE_SECONDS", "120")),
-    "memory_mb": int(os.environ.get("FOLIO_PARSE_MEMORY_MB", "1024")),
+    # LibreOffice maps far more address space than it uses; RLIMIT_AS counts the mappings.
+    "memory_mb": int(os.environ.get("FOLIO_PARSE_MEMORY_MB", "4096")),
 }
 LEASE_SECONDS = int(os.environ.get("FOLIO_LEASE_SECONDS", "300"))
 RETRY_SECONDS = float(os.environ.get("FOLIO_RETRY_SECONDS", "5"))
@@ -100,29 +104,58 @@ def authorized(conn: psycopg.Connection, job: Job, lock: bool = False) -> bool:
     return row is not None
 
 
-def parse(path: Path) -> list[dict]:
-    """Runs folio.sandbox in a child process with resource limits and a timeout."""
+def parse(path: Path, outdir: Path | None = None) -> dict:
+    """Runs folio.sandbox in a child process with resource limits and a timeout.
+
+    Returns {"blocks", "pages", "view", "engine"}; derived views are written under outdir.
+    """
+    own = outdir is None
+    outdir = Path(tempfile.mkdtemp(prefix="folio-parse-")) if own else outdir
+
     def limit():
         memory = LIMITS["memory_mb"] * 1024 * 1024
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
         resource.setrlimit(resource.RLIMIT_CPU, (LIMITS["seconds"], LIMITS["seconds"]))
     try:
-        done = subprocess.run([sys.executable, "-m", "folio.sandbox", str(path), str(LIMITS["pages"])],
+        done = subprocess.run([sys.executable, "-m", "folio.sandbox", str(path), str(LIMITS["pages"]), str(outdir)],
                               cwd=Path(__file__).resolve().parent.parent, capture_output=True,
-                              timeout=LIMITS["seconds"] * 2, preexec_fn=limit, check=False)
+                              timeout=LIMITS["seconds"] * 2, preexec_fn=limit, check=False,
+                              env={**os.environ, "FOLIO_PARSE_SECONDS": str(LIMITS["seconds"])})
     except subprocess.TimeoutExpired:
         raise PermanentError("limits_exceeded")
-    if done.returncode == sandbox.TOO_MANY_PAGES:
-        raise PermanentError("too_many_pages")
-    if done.returncode == sandbox.INVALID_PDF:
-        raise PermanentError("invalid_pdf")
+    finally:
+        if own:
+            shutil.rmtree(outdir, ignore_errors=True)
+    if done.returncode == sandbox.REFUSED:
+        raise PermanentError(json.loads(done.stdout)["error"])
     if done.returncode != 0:
         # Killed by a signal (CPU) or out of memory inside the parser.
         raise PermanentError("limits_exceeded")
-    blocks = json.loads(done.stdout)
-    if not blocks:
-        raise PermanentError("no_text_layer")  # scanned pages need OCR (H2.2)
-    return blocks
+    return json.loads(done.stdout)
+
+
+def view_keys(job: "Job", result: dict) -> list[tuple[str, str]]:
+    """(relative file in the parse folder, object key) of the derived view, if the format has one."""
+    view = result.get("view")
+    base = job.object_key.rsplit(".", 1)[0]
+    if not view:
+        return []
+    if view["kind"] == "pdf":
+        return [("view.pdf", f"{base}.view.pdf")]
+    return [(f"view/{n}.png", f"{base}.view/{n}.png") for n in range(1, view["pages"] + 1)]
+
+
+def drop_views(objects: Objects, job: "Job"):
+    base = job.object_key.rsplit(".", 1)[0]
+    objects.path(f"{base}.view.pdf").unlink(missing_ok=True)
+    shutil.rmtree(objects.path(f"{base}.view"), ignore_errors=True)
+
+
+def location(b: dict) -> dict:
+    """What a fragment stores besides its text: page, region and the format's anchors."""
+    loc = {k: v for k, v in b.items() if k not in ("text", "index")}
+    loc["block"] = b["index"]
+    return loc
 
 
 def _audit(conn, job: Job, action: str, actor, detail: dict):
@@ -152,11 +185,40 @@ def revoke(conn, objects: Objects, job: Job, worker: str, stage: str) -> str:
         _owned(conn, job, worker)
         _revoke(conn, job, stage)
     objects.path(job.object_key).unlink(missing_ok=True)
+    drop_views(objects, job)
     return "revoked"
 
 
-def publish(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, blocks: list[dict], vectors) -> str:
-    """One transaction: permission re-check, fragments, ready version, active version, job done."""
+def publish(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, result: dict, vectors,
+            workdir: Path | None = None) -> str:
+    """One transaction: permission re-check, fragments, view, ready version, active version, job done.
+
+    The derived view is copied into the private objects first (keys from ids only) and removed
+    again if the import is revoked or the transaction fails.
+    """
+    blocks, fmt = result["blocks"], formats.of_key(job.object_key)
+    pipeline = f"{PIPELINE}-{fmt}"
+    copied, view_key, view_sha = [], None, None
+    for rel, key in view_keys(job, result):
+        target = objects.path(key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(workdir) / rel, target)
+        copied.append(key)
+    if copied:
+        view_key = copied[0] if len(copied) == 1 and copied[0].endswith(".pdf") else copied[0].rsplit("/", 1)[0] + "/"
+        digest = hashlib.sha256()
+        for key in copied:
+            digest.update(objects.path(key).read_bytes())
+        view_sha = digest.hexdigest()
+    try:
+        return _publish(conn, objects, embedder, job, worker, result, vectors, fmt, pipeline, view_key, view_sha)
+    except BaseException:
+        drop_views(objects, job)
+        raise
+
+
+def _publish(conn, objects, embedder, job, worker, result, vectors, fmt, pipeline, view_key, view_sha) -> str:
+    blocks = result["blocks"]
     with conn.transaction():
         _owned(conn, job, worker)
         if not authorized(conn, job, lock=True):
@@ -170,11 +232,13 @@ def publish(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, b
                     "INSERT INTO fragment(space,doc,version,id,body,location,embedding,page,model,dims,pipeline,text_sha256) "
                     "VALUES (%s,%s,%s,%s,%s,%s,%s::vector,%s,%s,%s,%s,%s)",
                     [(job.space, job.doc, job.version, fragment_id(job.version, b["page"], b["index"]), b["text"],
-                      json.dumps({"page": b["page"], "region": b["region"], "pageSize": b["pageSize"], "block": b["index"]}),
-                      vector_literal(v), b["page"], embedder.name, embedder.dims, PIPELINE,
+                      json.dumps(location(b), ensure_ascii=False),
+                      vector_literal(v), b["page"], embedder.name, embedder.dims, pipeline,
                       hashlib.sha256(b["text"].encode()).hexdigest()) for b, v in zip(blocks, vectors)])
-            conn.execute("UPDATE document_version SET state='ready' WHERE space=%s AND doc=%s AND id=%s",
-                         (job.space, job.doc, job.version))
+            conn.execute("UPDATE document_version SET state='ready', format=%s, pages=%s, view_key=%s, view_sha256=%s, "
+                         "engine=%s WHERE space=%s AND doc=%s AND id=%s",
+                         (fmt, result.get("pages"), view_key, view_sha, json.dumps(result.get("engine") or {}),
+                          job.space, job.doc, job.version))
             # A late retry of an older revision does not replace a newer active one.
             conn.execute(
                 "UPDATE document d SET active_version=%s WHERE d.space=%s AND d.id=%s AND (d.active_version IS NULL OR "
@@ -184,10 +248,12 @@ def publish(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, b
             conn.execute("UPDATE ingestion_job SET state='done', finished_at=now(), lease_until=NULL, last_error=NULL, "
                          "updated_at=now() WHERE space=%s AND id=%s", (job.space, job.id))
             _audit(conn, job, "ingestion.completed", job.requested_by,
-                   {"job": job.id, "version": job.version, "blocks": len(blocks), "pipeline": PIPELINE,
-                    "model": embedder.name, "attempts": job.attempts})
+                   {"job": job.id, "version": job.version, "blocks": len(blocks), "pipeline": pipeline,
+                    "model": embedder.name, "attempts": job.attempts, "format": fmt,
+                    "ocrBlocks": sum(1 for b in blocks if b.get("ocr"))})
     if revoked:
         objects.path(job.object_key).unlink(missing_ok=True)
+        drop_views(objects, job)
         return "revoked"
     return "done"
 
@@ -223,11 +289,15 @@ def process(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, h
             raise PermanentError("object_missing")
         if hashlib.sha256(path.read_bytes()).hexdigest() != job.sha256:
             raise PermanentError("hash_mismatch")
-        blocks = parse(path)
-        vectors = [embedder.embed(b["text"]) for b in blocks]
-        if hook:
-            hook("parsed", job)
-        return publish(conn, objects, embedder, job, worker, blocks, vectors)
+        workdir = Path(tempfile.mkdtemp(prefix="folio-job-"))
+        try:
+            result = parse(path, workdir)
+            vectors = [embedder.embed(b["text"]) for b in result["blocks"]]
+            if hook:
+                hook("parsed", job)
+            return publish(conn, objects, embedder, job, worker, result, vectors, workdir)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
     except LostLease:
         log.warning("job %s: lease lost", job.id)
         return "lost"
