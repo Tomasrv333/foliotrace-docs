@@ -1,78 +1,105 @@
+// Web smoke test against the running web server, API and simulated OIDC issuer.
+// Needs the accounts written by apps/api/e2e/h1.mjs (out/h1-fixture.json).
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
+const WEB = "http://127.0.0.1:3000";
+const fixture = JSON.parse(readFileSync(process.env.FOLIO_FIXTURE ?? "../../out/h1-fixture.json", "utf8"));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+
+async function signIn(width, email) {
+  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  await page.goto(`${WEB}/api/app/auth/login?returnUrl=%2F&login_hint=${encodeURIComponent(email)}`);
+  await page.waitForURL(WEB + "/");
+  return { context, page };
+}
+const noOverflow = (page) => page.evaluate(() => document.body.scrollWidth <= innerWidth);
+
 try {
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(WEB + "/parametros");
+    await page.waitForURL(/\/ingresar\?volver=%2Fparametros/);
+    await page.getByRole("heading", { name: "Entrar a FolioTrace" }).waitFor();
+    assert.equal(
+      await page.getByRole("link", { name: "Continuar con Google" }).getAttribute("href"),
+      "/api/app/auth/login?returnUrl=%2Fparametros",
+    );
+    await context.close();
+    console.log("OK sin sesión");
+  }
   for (const width of [390, 1024, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
-    page.setDefaultTimeout(30000);
+    const { context, page } = await signIn(width, fixture.owner);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    for (const route of [
-      "",
-      "fuentes",
-      "catalogos",
-      "parametros",
-      "carpetas",
-      "actividad",
-    ]) {
-      const response = await page.goto("http://127.0.0.1:3000/" + route);
+    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria"]) {
+      const response = await page.goto(`${WEB}/${route}`);
       assert.equal(response.status(), 200);
-      await page.locator("h1").waitFor();
-      assert(
-        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
-      );
+      await page.locator(".content h1").waitFor();
+      assert(await noOverflow(page), `overflow ${route} ${width}`);
       if (!route) {
-        await page.getByRole("searchbox").fill("gastos");
-        await page
-          .locator(".heading")
-          .getByText("2", { exact: true })
-          .waitFor();
-        await button("Favoritos").click();
-        assert.equal(await page.locator(".record").count(), 1);
-        await button("Favorito Política de gastos v2").click();
-        await page.getByRole("status").waitFor();
-        await button("Todos").click();
-        await page.getByRole("searchbox").clear();
-        await page
-          .getByLabel("Fuente", { exact: true })
-          .selectOption("Google Drive");
-        await page.locator(".record").first().waitFor();
-        assert.equal(await page.locator(".record").count(), 3);
-        await page.locator(".file").first().click();
-        await page.getByRole("dialog").waitFor();
+        await page.getByRole("searchbox").fill("¿Qué plazo tengo para registrar gastos?");
+        await page.keyboard.press("Enter");
+        const hit = page.getByRole("button", { name: /^\[1\] Política de gastos · v2 · p\. 1/ });
+        await hit.click();
+        await page.getByRole("dialog").locator("mark").getByText(/15 días/).waitFor();
+        assert.match(
+          await page.getByRole("link", { name: /Abrir el PDF/ }).getAttribute("href"),
+          new RegExp(`^/api/app/spaces/${fixture.norte}/documents/.+/file#page=1$`),
+        );
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
+        assert(await hit.evaluate((el) => el === document.activeElement), "focus returns to the citation");
         if (width < 950) await button("Chat").click();
         await button("[1]").click();
-        await page
-          .locator("mark")
-          .getByText(/15 días/)
-          .waitFor();
+        await page.locator("mark").getByText(/15 días/).waitFor();
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
-        assert(
-          await button("[1]").evaluate((el) => el === document.activeElement),
-        );
+        assert(await button("[1]").evaluate((el) => el === document.activeElement));
         if (width < 950) await button("Cerrar").click();
       }
+      if (route === "miembros") assert(await page.getByRole("button", { name: "Invitar" }).isVisible());
+      if (route === "parametros") assert(await page.getByRole("spinbutton", { name: "Fragmentos recuperados" }).isEnabled());
       if (width < 950) {
         await button("Chat").click();
         await page.locator("section").waitFor();
-        assert.equal(
-          (await page.locator("section").boundingBox()).width,
-          width,
-        );
+        assert.equal((await page.locator("section").boundingBox()).width, width);
         await button("Cerrar").click();
         await button("Menú").click();
         await page.locator("aside").waitFor();
       } else assert(await page.locator("section").isVisible());
-      assert.equal(
-        await page.locator("a[aria-current]").getAttribute("href"),
-        "/" + route,
-      );
+      assert.equal(await page.locator("a[aria-current]").getAttribute("href"), "/" + route);
+      if (width < 950) await button("Cerrar").click();
     }
-    console.log("OK", width);
-    await page.close();
+    await context.close();
+    console.log("OK propietario", width);
+  }
+  {
+    const { context, page } = await signIn(1440, fixture.reader);
+    const nav = page.locator("nav");
+    await nav.getByRole("link", { name: "Biblioteca" }).waitFor();
+    for (const hidden of ["Miembros", "Parámetros", "Auditoría"])
+      assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
+    await page.goto(WEB + "/parametros");
+    await page.getByRole("status").getByText(/no incluye esta sección/).waitFor();
+    await page.goto(WEB + "/catalogos");
+    await page.getByText(/Solo lectura/).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Añadir/ }).count(), 0);
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await page.waitForURL(/\/ingresar/);
+    await page.goto(WEB + "/");
+    await page.waitForURL(/\/ingresar/);
+    await context.close();
+    console.log("OK lector y cierre de sesión");
+  }
+  {
+    const { context, page } = await signIn(1440, fixture.outsider);
+    await page.getByRole("heading", { name: "Sin espacios disponibles" }).waitFor();
+    await context.close();
+    console.log("OK cuenta sin invitación");
   }
 } finally {
   await browser.close();

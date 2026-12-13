@@ -1,0 +1,129 @@
+using System.Text.Json.Nodes;
+using FolioTrace.Core;
+using Xunit;
+
+public class AccessTests
+{
+    [Fact]
+    public void Non_members_are_not_told_the_space_exists() =>
+        Assert.Equal(Decision.NotMember, Access.Authorize(null, Permission.DocumentsRead));
+
+    [Theory]
+    [InlineData("reader", "documents.read", Decision.Allowed)]
+    [InlineData("reader", "catalogs.write", Decision.Forbidden)]
+    [InlineData("reader", "parameters.read", Decision.Forbidden)]
+    [InlineData("editor", "documents.write", Decision.Allowed)]
+    [InlineData("editor", "parameters.publish", Decision.Forbidden)]
+    [InlineData("admin", "parameters.publish", Decision.Allowed)]
+    [InlineData("admin", "members.invite", Decision.Forbidden)]
+    [InlineData("admin", "roles.assign", Decision.Forbidden)]
+    [InlineData("owner", "roles.assign", Decision.Allowed)]
+    [InlineData("intruso", "documents.read", Decision.Forbidden)]
+    public void Roles_expand_to_permissions(string role, string permission, Decision expected) =>
+        Assert.Equal(expected, Access.Authorize(role, permission));
+
+    [Fact]
+    public void Owner_has_every_permission() =>
+        Assert.All(Permission.All, p => Assert.Equal(Decision.Allowed, Access.Authorize(Roles.Owner, p)));
+
+    [Fact]
+    public void The_last_owner_cannot_be_removed_or_demoted()
+    {
+        Assert.Equal("last_owner", Access.CheckMembershipChange("owner", null, 1));
+        Assert.Equal("last_owner", Access.CheckMembershipChange("owner", "admin", 1));
+        Assert.Null(Access.CheckMembershipChange("owner", "admin", 2));
+        Assert.Null(Access.CheckMembershipChange("reader", null, 1));
+        Assert.Equal("invalid_role", Access.CheckMembershipChange("reader", "root", 2));
+    }
+}
+
+public class InvitationTests
+{
+    static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+    static InvitationState Pending() => new("Ana@Norte.example", Now.AddDays(1), null, null);
+
+    [Fact]
+    public void Tokens_are_random_and_only_the_hash_is_kept()
+    {
+        var (a, hash) = Tokens.New();
+        var (b, _) = Tokens.New();
+        Assert.NotEqual(a, b);
+        Assert.Equal(64, hash.Length);
+        Assert.Equal(hash, Tokens.Hash(a));
+        Assert.DoesNotContain(a, hash);
+    }
+
+    [Fact]
+    public void Valid_for_the_verified_recipient_case_insensitively() =>
+        Assert.Equal(InvitationStatus.Valid, Invitations.Check(Pending(), Now, "ana@norte.EXAMPLE", true));
+
+    [Fact]
+    public void Rejections()
+    {
+        Assert.Equal(InvitationStatus.Unknown, Invitations.Check(null, Now, "ana@norte.example", true));
+        Assert.Equal(InvitationStatus.WrongRecipient, Invitations.Check(Pending(), Now, "otro@norte.example", true));
+        Assert.Equal(InvitationStatus.UnverifiedEmail, Invitations.Check(Pending(), Now, "ana@norte.example", false));
+        Assert.Equal(InvitationStatus.Expired, Invitations.Check(Pending(), Now.AddDays(1), "ana@norte.example", true));
+        Assert.Equal(InvitationStatus.Used, Invitations.Check(Pending() with { AcceptedAt = Now }, Now, "ana@norte.example", true));
+        Assert.Equal(InvitationStatus.Revoked, Invitations.Check(Pending() with { RevokedAt = Now }, Now, "ana@norte.example", true));
+    }
+}
+
+public class ParameterTests
+{
+    [Fact]
+    public void Missing_keys_take_defaults()
+    {
+        var (settings, errors) = Parameters.Validate(new JsonObject { ["retrieval.topK"] = 5 });
+        Assert.Empty(errors);
+        Assert.Equal(5, Parameters.Number(settings["retrieval.topK"]!));
+        Assert.Equal(0.35, Parameters.Number(settings["retrieval.minSimilarity"]!));
+        Assert.Equal("5", Parameters.Validate(new JsonObject { ["retrieval.topK"] = 5.0 }).Settings["retrieval.topK"]!.ToJsonString());
+        Assert.Equal(Parameters.Definitions.Count, settings.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"retrieval.topK": 0}""", "range")]
+    [InlineData("""{"retrieval.topK": 2.5}""", "type")]
+    [InlineData("""{"retrieval.topK": "3"}""", "type")]
+    [InlineData("""{"limits.uploadMb": 101}""", "range")]
+    [InlineData("""{"agent.mode.moveDocument": "execute"}""", "choice")]
+    [InlineData("""{"secret.apiKey": "x"}""", "unknown")]
+    [InlineData("""{"retrieval.minSimilarity": null}""", "type")]
+    public void Invalid_values_are_rejected(string json, string code)
+    {
+        var (_, errors) = Parameters.Validate(JsonNode.Parse(json)!.AsObject());
+        Assert.Equal(code, Assert.Single(errors).Code);
+    }
+
+    [Fact]
+    public void Text_is_bounded() =>
+        Assert.Equal("length", Assert.Single(Parameters.Validate(new JsonObject { ["agent.instructions"] = new string('x', 2001) }).Errors).Code);
+}
+
+public class CatalogTests
+{
+    [Theory]
+    [InlineData("contrato", "Contrato", 0, null)]
+    [InlineData("Contrato", "Contrato", 0, "key")]
+    [InlineData("a/b", "x", 0, "key")]
+    [InlineData("ok", " ", 0, "label")]
+    [InlineData("ok", "x", -1, "sort")]
+    public void Entries_are_validated(string key, string label, int sort, string? error) =>
+        Assert.Equal(error, Catalogs.Validate(new CatalogEntry(key, label, true, sort)));
+}
+
+public class EmbeddingTests
+{
+    [Fact]
+    public void Matches_the_python_worker_vector()
+    {
+        // Reference computed with workers/ingestion/folio/embed.py on the same text.
+        const string text = "¿Cuántos días tengo para registrar los gastos de Señor Pérez?";
+        Assert.Equal(["cuanto", "dias", "registrar", "gasto", "senor", "perez"], LexicalHashEmbedder.Tokens(text));
+        var v = new LexicalHashEmbedder().Embed(text);
+        var expected = new Dictionary<int, double> { [22] = 0.408248, [46] = 0.408248, [116] = -0.408248, [138] = -0.408248, [153] = 0.408248, [201] = -0.408248 };
+        for (var i = 0; i < v.Length; i++)
+            Assert.Equal(expected.GetValueOrDefault(i), v[i], 5);
+    }
+}

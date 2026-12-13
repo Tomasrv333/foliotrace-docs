@@ -4,6 +4,9 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: folio
+    # Published on loopback only, for the API that runs on the host during development.
+    ports:
+      - 127.0.0.1:${FOLIO_DB_PORT:-5432}:5432
     volumes:
       - data:/var/lib/postgresql/data
     healthcheck:
@@ -19,7 +22,8 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - objects:/objects
+      # A host path (FOLIO_OBJECTS_DIR=./var/objects) lets the API serve the same private objects.
+      - ${FOLIO_OBJECTS_DIR:-objects}:/objects
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 3s
