@@ -22,12 +22,14 @@ public static class Permission
     public const string AuditRead = "audit.read";
     // H5: service identities (M2M) for the external API.
     public const string IntegrationsManage = "integrations.manage";
+    // R1: prepare, activate or roll back the space's embedding index.
+    public const string IndexManage = "index.manage";
 
     public static readonly IReadOnlyList<string> All =
     [
         MembersRead, MembersInvite, MembersRemove, RolesAssign, CatalogsRead, CatalogsWrite,
         ParametersRead, ParametersWrite, ParametersPublish, DocumentsRead, DocumentsWrite, DocumentsMove,
-        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage,
+        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage, IndexManage,
     ];
 }
 
@@ -53,6 +55,7 @@ public static class Roles
             Permission.MembersRead, Permission.CatalogsRead, Permission.CatalogsWrite,
             Permission.ParametersRead, Permission.ParametersWrite, Permission.ParametersPublish,
             Permission.DocumentsRead, Permission.SourcesRead, Permission.SourcesManage, Permission.AuditRead,
+            Permission.IndexManage,
         ],
         [Editor] =
         [

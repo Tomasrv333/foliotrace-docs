@@ -128,6 +128,44 @@ public class EmbeddingTests
     }
 }
 
+public class ReindexTests
+{
+    [Fact]
+    public void The_second_double_matches_the_python_worker_too()
+    {
+        // workers/ingestion/folio/embed.py: LexicalHashEmbedder(512), same text as above.
+        var set = new EmbedderSet(new LexicalHashEmbedder());
+        var e = set.Get("folio-lexical-hash-v1-512")!;
+        Assert.Equal(512, e.Dims);
+        var v = e.Embed("¿Cuántos días tengo para registrar los gastos de Señor Pérez?");
+        var expected = new Dictionary<int, double> { [46] = 0.408248, [116] = -0.408248, [201] = -0.408248, [278] = 0.408248, [394] = -0.408248, [409] = 0.408248 };
+        for (var i = 0; i < v.Length; i++)
+            Assert.Equal(expected.GetValueOrDefault(i), v[i], 5);
+        Assert.Equal(["folio-lexical-hash-v1", "folio-lexical-hash-v1-512"], set.Names);
+        Assert.Null(set.Get("granite-embedding-multilingual-278m-f16"));
+    }
+
+    [Fact]
+    public void Other_models_must_be_known_and_well_formed()
+    {
+        var others = EmbeddingModels.ParseOthers("granite-embedding-multilingual-278m-f16=http://embed-granite:8080; embeddinggemma-300m-q8_0=http://embed:8080");
+        Assert.Equal(["granite-embedding-multilingual-278m-f16", "embeddinggemma-300m-q8_0"], others.Select(o => o.Model.Name));
+        Assert.Equal("http://embed-granite:8080", others[0].Url);
+        Assert.Empty(EmbeddingModels.ParseOthers(null));
+        Assert.Throws<ArgumentException>(() => EmbeddingModels.ParseOthers("modelo-inventado=http://x"));
+        Assert.Throws<ArgumentException>(() => EmbeddingModels.ParseOthers("granite-embedding-multilingual-278m-f16"));
+    }
+
+    [Fact]
+    public void Reindexing_is_managed_by_owners_and_admins()
+    {
+        foreach (var role in new[] { Roles.Owner, Roles.Admin })
+            Assert.Equal(Decision.Allowed, Access.Authorize(role, Permission.IndexManage));
+        foreach (var role in new[] { Roles.Editor, Roles.Reader })
+            Assert.Equal(Decision.Forbidden, Access.Authorize(role, Permission.IndexManage));
+    }
+}
+
 [CollectionDefinition("calibration", DisableParallelization = true)]
 public class CalibrationCollection;
 
@@ -150,6 +188,25 @@ public class EmbeddingModelTests
             Assert.Contains($"document=\"{model.DocumentPrompt}\"", worker);
         }
         Assert.Contains(frozen["selected"]!["embedder"]!.GetValue<string>(), EmbeddingModels.Known.Keys);
+    }
+
+    [Fact]
+    public void A_space_that_kept_the_instance_floor_follows_its_active_model()
+    {
+        Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(0.5305));
+        try
+        {
+            // Instance on EmbeddingGemma; a space switched to Granite uses Granite's calibration.
+            Assert.Equal(0.6781, EmbedderSet.EffectiveFloor(0.5305, "granite-embedding-multilingual-278m-f16"));
+            Assert.Equal(0.5305, EmbedderSet.EffectiveFloor(0.5305, "embeddinggemma-300m-q8_0"));
+            Assert.Equal(0.35, EmbedderSet.EffectiveFloor(0.5305, "folio-lexical-hash-v1"));
+            // A value the space published itself always wins.
+            Assert.Equal(0.6, EmbedderSet.EffectiveFloor(0.6, "granite-embedding-multilingual-278m-f16"));
+        }
+        finally
+        {
+            Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(0.35));
+        }
     }
 
     [Fact]

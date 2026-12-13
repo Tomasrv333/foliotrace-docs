@@ -88,7 +88,7 @@ await check("invitación de un solo uso, ligada al destinatario y con rotación 
 const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
-    "sources.read", "sources.manage"],
+    "sources.read", "sources.manage", "index.manage"],
   editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import", "agent.actions.confirm"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
 };
@@ -142,6 +142,12 @@ const endpoints = [
   ["POST", "/service-clients", "integrations.manage", { name: "", scopes: [] }],
   ["POST", `/service-clients/${randomUUID()}/rotate`, "integrations.manage", {}, "/service-clients/{client}/rotate"],
   ["POST", `/service-clients/${randomUUID()}/revoke`, "integrations.manage", undefined, "/service-clients/{client}/revoke"],
+  // R1 reindexing without re-importing (bodies that change nothing: unknown model, unknown run)
+  ["GET", "/index", "index.manage"],
+  ["POST", "/index/runs", "index.manage", { model: "no-existe" }],
+  ["POST", "/index/rollback", "index.manage"],
+  ["POST", `/index/runs/${randomUUID()}/activate`, "index.manage", undefined, "/index/runs/{run}/activate"],
+  ["POST", `/index/runs/${randomUUID()}/cancel`, "index.manage", undefined, "/index/runs/{run}/cancel"],
 ];
 
 await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {

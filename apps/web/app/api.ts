@@ -89,6 +89,12 @@ export const errorText: Record<string, string> = {
   invalid_name: "El nombre debe tener entre 1 y 80 caracteres.",
   invalid_scope: "Elige al menos un permiso.",
   invalid_grace: "El periodo de gracia debe estar entre 0 y 168 horas.",
+  model_unavailable: "Esta instancia no tiene configurado ese modelo de embeddings.",
+  already_active: "Ese modelo ya es el índice activo del espacio.",
+  run_in_progress: "Ya hay una reindexación en curso en este espacio.",
+  run_closed: "Esa reindexación ya terminó.",
+  no_previous_index: "No hay un índice anterior al que volver.",
+  index_model_unavailable: "El modelo del índice de este espacio no está configurado en la instancia.",
   document_from_source: "Este documento viene de una fuente: reimpórtalo desde ella para crear una revisión.",
 };
 

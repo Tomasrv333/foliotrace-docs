@@ -85,6 +85,7 @@ jobs:
           node apps/api/e2e/h22.mjs
           node apps/api/e2e/h23.mjs
           node apps/api/e2e/h5.mjs
+          node apps/api/e2e/r1.mjs
       - working-directory: apps/web
         run: |
           npm ci

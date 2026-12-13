@@ -36,11 +36,18 @@ try {
   for (const width of [390, 1024, 1440]) {
     const { context, page } = await signIn(width, fixture.owner);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones"]) {
+    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones", "indice"]) {
       const response = await page.goto(`${WEB}/${route}`);
       assert.equal(response.status(), 200);
       await page.locator(".content h1").waitFor();
       assert(await noOverflow(page), `overflow ${route} ${width}`);
+      if (route === "indice") {
+        // R1: active model, the other configured model and an action that needs a choice.
+        await page.getByText("folio-lexical-hash-v1", { exact: true }).first().waitFor();
+        await page.getByRole("radio", { name: /folio-lexical-hash-v1-512/ }).waitFor();
+        assert(await button("Preparar índice").isDisabled(), "a model must be chosen first");
+        if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/indice-${width}.png`, fullPage: true });
+      }
       if (!route) {
         await page.getByRole("searchbox").fill("¿Qué plazo tengo para registrar gastos?");
         await page.keyboard.press("Enter");
@@ -118,7 +125,7 @@ try {
     await page.locator(".record").first().waitFor();
     assert.equal(await page.getByRole("button", { name: "Subir archivo" }).count(), 0, "reader cannot upload");
     assert.equal(await page.getByRole("button", { name: /nueva revisión/ }).count(), 0);
-    for (const hidden of ["Miembros", "Parámetros", "Auditoría"])
+    for (const hidden of ["Miembros", "Parámetros", "Auditoría", "Índice"])
       assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
     await page.goto(WEB + "/parametros");
     await page.getByRole("status").getByText(/no incluye esta sección/).waitFor();

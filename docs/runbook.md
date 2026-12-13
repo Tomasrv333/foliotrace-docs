@@ -77,6 +77,18 @@ Un propietario crea identidades de servicio en Administración > Integraciones, 
 
 En Parámetros de cada espacio: `retention.chatDays` (180 días sin actividad; 0 conserva los chats) y `retention.trashDays` (30 días, se aplicará cuando exista la papelera). Las versiones se conservan mientras exista su documento. La API ejecuta la retención cada hora (FOLIO_RETENTION_INTERVAL_MINUTES, 0 la desactiva) y audita cuántas conversaciones borró, nunca su contenido.
 
+### Cambio de modelo de embeddings (R1)
+
+Cada espacio responde con su modelo activo. Para pasar de un modelo a otro (por ejemplo de EmbeddingGemma a Granite, o al revés) sin reimportar:
+
+1. Descargar el modelo nuevo: `python3 infra/embed/pull.py --model <nombre> --out <FOLIO_MODELS_DIR>`.
+2. En deploy/.env: `FOLIO_EMBED_NEXT_FILE=<archivo .gguf>`, `FOLIO_EMBED_OTHERS=<nombre>=http://embed-next:8080` y añadir `embed-next` a `COMPOSE_PROFILES`. `deploy/folio up`.
+3. En Administración > Índice de cada espacio, elegir el modelo y «Preparar índice» (o para todos: `deploy/folio compose exec worker python -m folio.reindex --model <nombre> --all --activate`). El espacio sigue respondiendo con el índice activo; la página muestra el avance. El cambio ocurre en una transacción cuando todos los fragmentos tienen vector nuevo, incluidos los importados durante la preparación.
+4. Si algo empeora, «Volver al anterior»: reutiliza los vectores guardados y solo calcula los fragmentos importados después del cambio.
+5. Cuando todos los espacios estén en el modelo nuevo, hacerlo el predeterminado (`FOLIO_EMBED_URL`, `FOLIO_EMBED_MODEL`, `FOLIO_EMBED_FILE`) y dejar el anterior en `FOLIO_EMBED_OTHERS` mientras se quiera poder volver atrás.
+
+Si un espacio queda en un modelo que la instancia ya no tiene configurado, su búsqueda responde 503 `index_model_unavailable` y sus importaciones se reintentan con `embedder_missing`: volver a configurarlo o reindexar ese espacio. La similitud mínima sigue al modelo activo mientras el espacio no haya publicado otro valor en Parámetros.
+
 ## 4. Respaldo
 
 ~~~sh

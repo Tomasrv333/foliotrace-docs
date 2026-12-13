@@ -202,6 +202,19 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Reindexar sin volver a importar (R1)
+
+Cada espacio tiene su modelo de embeddings activo (`index_state`). Cambiarlo no exige los originales: el worker calcula vectores del modelo nuevo desde el texto guardado de cada fragmento, en segundo plano, mientras el espacio sigue respondiendo con el índice activo, y el cambio se hace en una transacción por espacio. El índice anterior se conserva para volver atrás. Se opera en Administración > Índice (permiso `index.manage`, propietarios y administradores) o con `python -m folio.reindex --model M --space S|--all [--activate]` en el worker.
+
+Los modelos disponibles son el configurado (`FOLIO_EMBED_*` / `Folio__Embedder__*`), los de `FOLIO_EMBED_MODELS` (worker) y `Folio__Embedder__Others` (API), ambos `modelo=url;...`, y los dos dobles léxicos (`folio-lexical-hash-v1` de 256 dimensiones y `folio-lexical-hash-v1-512`), que permiten probar el cambio sin descargar modelos:
+
+~~~sh
+docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests -p "test_reindex.py"
+node apps/api/e2e/r1.mjs   # preparar, activar, importar con el modelo nuevo, volver atrás y cancelar
+~~~
+
+Ver docs/adr/010-reindexacion-r1.md y la sección de cambio de modelo de docs/runbook.md.
+
 ## Ensayo H0.1
 
 Con la base migrada, desde la raíz:

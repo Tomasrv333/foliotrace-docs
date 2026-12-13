@@ -3033,6 +3033,266 @@
      }
     }
    }
+  },
+  "/api/app/spaces/{space}/index": {
+   "get": {
+    "operationId": "getIndex",
+    "responses": {
+     "200": {
+      "description": "Active model of the space, previous index kept for rollback, configured models, effective similarity floor, live progress of the open run and the last 20 runs"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "index.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/index/runs": {
+   "post": {
+    "operationId": "requestReindex",
+    "responses": {
+     "202": {
+      "description": "Queued. The worker embeds the stored fragment text with the model; the active index keeps answering until the switch"
+     },
+     "409": {
+      "description": "already_active, or run_in_progress (one open run per space)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "model_unavailable: this API cannot embed questions with that model",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "index.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReindexRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/app/spaces/{space}/index/rollback": {
+   "post": {
+    "operationId": "rollbackIndex",
+    "responses": {
+     "202": {
+      "description": "Queued run towards the previous model, activated when complete"
+     },
+     "409": {
+      "description": "no_previous_index or run_in_progress",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "model_unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "index.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/index/runs/{run}/activate": {
+   "post": {
+    "operationId": "activateIndex",
+    "responses": {
+     "202": {
+      "description": "The worker switches the space in one transaction as soon as every fragment has a vector of the model"
+     },
+     "409": {
+      "description": "run_closed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "model_unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "index.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/index/runs/{run}/cancel": {
+   "post": {
+    "operationId": "cancelReindex",
+    "responses": {
+     "200": {
+      "description": "Cancelled; the active index is untouched"
+     },
+     "409": {
+      "description": "run_closed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "index.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -3907,6 +4167,23 @@
         "type": "string"
        }
       }
+     }
+    }
+   },
+   "ReindexRequest": {
+    "type": "object",
+    "required": [
+     "model"
+    ],
+    "properties": {
+     "model": {
+      "type": "string",
+      "description": "Embedding model name known to this instance"
+     },
+     "activate": {
+      "type": "boolean",
+      "default": false,
+      "description": "Switch as soon as the index is complete"
      }
     }
    }
