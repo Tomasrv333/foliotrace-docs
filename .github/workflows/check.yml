@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_USER=$(id -u):$(id -g)
           mkdir -p "$FOLIO_OBJECTS_DIR" out
           node infra/oidc-dev.mjs &
           docker compose up -d --wait --build
@@ -45,6 +45,7 @@ jobs:
           mkdir -p out
           docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.demo --evals /evals --out /out
           node apps/api/e2e/h1.mjs
+          node apps/api/e2e/h2.mjs
       - working-directory: apps/web
         run: |
           npm ci
@@ -59,5 +60,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-h1
+          name: h0.1-h1-h2
           path: out/

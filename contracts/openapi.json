@@ -1063,6 +1063,354 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/documents/{document}/versions": {
+   "get": {
+    "operationId": "listVersions",
+    "responses": {
+     "200": {
+      "description": "Versions with state and last job, newest first"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/uploads": {
+   "post": {
+    "operationId": "createUpload",
+    "summary": "Start an upload. Destination space and limits are resolved on the server.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UploadRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Upload session for one file",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UploadSession"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_filename, unsupported_format, invalid_size or too_large",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.write",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/uploads/{upload}/content": {
+   "put": {
+    "operationId": "putUploadContent",
+    "summary": "Send the file bytes. Only the session's creator may write.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/pdf": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Bytes stored in quarantine with their SHA-256"
+     },
+     "409": {
+      "description": "upload_closed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "upload_expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "too_large",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "size_mismatch or invalid_format (signature checked on the bytes)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.write",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/uploads/{upload}/complete": {
+   "post": {
+    "operationId": "completeUpload",
+    "summary": "Idempotent by upload id. Same bytes in the same document reuse the version.",
+    "responses": {
+     "202": {
+      "description": "Pending version and ingestion job registered in one transaction. Repeating the call returns the same result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UploadResult"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "upload_empty or upload_changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "upload_expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.write",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/jobs/{job}": {
+   "get": {
+    "operationId": "getJob",
+    "responses": {
+     "200": {
+      "description": "Job status",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestionJobStatus"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/jobs/{job}/retry": {
+   "post": {
+    "operationId": "retryJob",
+    "responses": {
+     "202": {
+      "description": "Job back in the queue; the caller becomes the requester",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestionJobStatus"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "not_retryable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.write",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -1089,6 +1437,188 @@
      "editor",
      "reader"
     ]
+   },
+   "UploadRequest": {
+    "type": "object",
+    "required": [
+     "filename",
+     "size"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "filename": {
+      "type": "string",
+      "maxLength": 255,
+      "description": "Display name only. Storage keys come from ids."
+     },
+     "size": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Exact byte count; limited by the parameter limits.uploadMb."
+     },
+     "contentType": {
+      "type": "string",
+      "enum": [
+       "application/pdf"
+      ]
+     },
+     "document": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Add a revision to this document. Omit to create a document."
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200
+     }
+    }
+   },
+   "UploadSession": {
+    "type": "object",
+    "required": [
+     "upload",
+     "method",
+     "url",
+     "complete",
+     "maxBytes",
+     "expiresAt"
+    ],
+    "properties": {
+     "upload": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "method": {
+      "const": "PUT"
+     },
+     "url": {
+      "type": "string"
+     },
+     "headers": {
+      "type": "object"
+     },
+     "complete": {
+      "type": "string"
+     },
+     "maxBytes": {
+      "type": "integer"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "UploadResult": {
+    "type": "object",
+    "required": [
+     "upload",
+     "document",
+     "version",
+     "reused"
+    ],
+    "properties": {
+     "upload": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "document": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "version": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "label": {
+      "type": "string"
+     },
+     "job": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "reused": {
+      "type": "boolean",
+      "description": "Same bytes already live in this document: no new version or job."
+     },
+     "status": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sameContentAs": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    }
+   },
+   "IngestionJobStatus": {
+    "type": "object",
+    "required": [
+     "id",
+     "document",
+     "version",
+     "state",
+     "attempts",
+     "maxAttempts"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "document": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "version": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "state": {
+      "enum": [
+       "pending",
+       "processing",
+       "done",
+       "error",
+       "revoked"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "maxAttempts": {
+      "type": "integer"
+     },
+     "error": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Error code only, never document content."
+     },
+     "versionState": {
+      "enum": [
+       "pending",
+       "ready",
+       "error",
+       "rejected"
+      ]
+     },
+     "label": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
    }
   },
   "securitySchemes": {

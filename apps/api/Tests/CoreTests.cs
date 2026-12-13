@@ -127,3 +127,54 @@ public class EmbeddingTests
             Assert.Equal(expected.GetValueOrDefault(i), v[i], 5);
     }
 }
+
+public class UploadTests
+{
+    const long Max = 25 * Uploads.MegaByte;
+
+    [Theory]
+    [InlineData("politica.pdf", 1000L, "application/pdf", null)]
+    [InlineData("POLITICA.PDF", 1000L, "", null)]
+    [InlineData("politica.pdf", 1000L, "application/msword", "unsupported_format")]
+    [InlineData("politica.docx", 1000L, null, "unsupported_format")]
+    [InlineData("sin-extension", 1000L, null, "unsupported_format")]
+    [InlineData("../../etc/passwd.pdf", 1000L, null, "invalid_filename")]
+    [InlineData("a\u0000b.pdf", 1000L, null, "invalid_filename")]
+    [InlineData("  ", 1000L, null, "invalid_filename")]
+    [InlineData("politica.pdf", 0L, null, "invalid_size")]
+    [InlineData("politica.pdf", 25L * 1024 * 1024 + 1, null, "too_large")]
+    public void Declared_upload_is_validated_before_any_byte(string name, long size, string? type, string? expected) =>
+        Assert.Equal(expected, Uploads.Validate(name, size, type, Max));
+
+    [Fact]
+    public void Signature_is_read_from_the_bytes()
+    {
+        Assert.True(Uploads.LooksLikePdf("%PDF-1.7\n"u8));
+        Assert.True(Uploads.LooksLikePdf([.. new byte[100], .. "%PDF-1.4"u8]));
+        Assert.False(Uploads.LooksLikePdf("PK\u0003\u0004 docx"u8));
+        Assert.False(Uploads.LooksLikePdf([.. new byte[1024], .. "%PDF-1.4"u8]));
+    }
+
+    [Fact]
+    public void Keys_come_from_ids_and_titles_from_names()
+    {
+        var (s, d, v) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Assert.Equal($"{s}/{d}/{v}.pdf", Uploads.ObjectKey(s, d, v));
+        Assert.Equal("Política de gastos", Uploads.Title("Política de gastos.pdf", null));
+        Assert.Equal("Título elegido", Uploads.Title("x.pdf", " Título elegido "));
+        Assert.Equal("v3", Uploads.Label(2));
+        Assert.Equal(25 * Uploads.MegaByte, Uploads.MaxBytes(25));
+    }
+
+    [Fact]
+    public void Same_bytes_in_the_same_document_reuse_the_version()
+    {
+        var doc = Guid.NewGuid();
+        Assert.Equal(UploadOutcome.ReuseVersion, Import.Decide(doc, true));
+        Assert.Equal(UploadOutcome.NewVersion, Import.Decide(doc, false));
+        Assert.Equal(UploadOutcome.NewDocument, Import.Decide(null, true));
+        Assert.True(Import.CanRetry("error"));
+        Assert.False(Import.CanRetry("revoked"));
+        Assert.False(Import.CanRetry("done"));
+    }
+}

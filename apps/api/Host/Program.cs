@@ -78,6 +78,8 @@ var api = app.MapGroup("/api/app");
 Identity.Map(api, oidcEnabled);
 SpaceEndpoints.Map(api.MapGroup("/spaces/{space:guid}").RequireAuthorization());
 SpaceEndpoints.AssertProtected(app);
+// The worker re-authorizes imports against this table before publishing them.
+await RolePermissions.Sync(app.Services.GetRequiredService<Db>());
 app.Run();
 
 sealed class SystemClock : IClock

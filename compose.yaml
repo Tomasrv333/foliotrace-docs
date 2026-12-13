@@ -15,6 +15,9 @@ services:
       retries: 20
   worker:
     build: workers/ingestion
+    # Run as the host user (FOLIO_WORKER_USER=$(id -u):$(id -g)) so the API on the host and the
+    # worker can both create and delete objects in the shared FOLIO_OBJECTS_DIR.
+    user: ${FOLIO_WORKER_USER:-root}
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db/folio
       FOLIO_OBJECTS: /objects
