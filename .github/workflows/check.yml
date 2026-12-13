@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_USER=$(id -u):$(id -g)
           mkdir -p "$FOLIO_OBJECTS_DIR" out
           node infra/oidc-dev.mjs &
           docker compose up -d --wait --build

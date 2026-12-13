@@ -10,6 +10,7 @@ Requisitos: Docker Compose v2, Node 24 con npm, SDK .NET 10.0.405, Python 3.12 y
 test -f .env || (umask 077; echo POSTGRES_PASSWORD=$(openssl rand -hex 24) > .env)
 set -a; . ./.env; set +a
 export FOLIO_OBJECTS_DIR=$PWD/var/objects Folio__Objects=$PWD/var/objects ASPNETCORE_ENVIRONMENT=Development
+export FOLIO_WORKER_USER=$(id -u):$(id -g)
 export Folio__Oidc__Authority=http://127.0.0.1:5090 Folio__Oidc__ClientId=folio-dev Folio__Oidc__ClientSecret=folio-dev-secret
 mkdir -p var/objects
 node infra/oidc-dev.mjs &
