@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. H3 mide la búsqueda: compara búsqueda léxica, vectorial e híbrida con modelos de embeddings reales sobre un corpus etiquetado. Con lo medido elige la búsqueda vectorial con EmbeddingGemma 300M, servida localmente con llama.cpp. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. H3 mide la búsqueda: compara búsqueda léxica, vectorial e híbrida con modelos de embeddings reales sobre un corpus etiquetado. Con lo medido elige la búsqueda vectorial con EmbeddingGemma 300M, servida localmente con llama.cpp. H4 integra el chat: responde en streaming (SSE) dentro de un alcance visible, cita la versión, la página y la región de su evidencia, se abstiene cuando la evidencia no responde la pregunta, recibe adjuntos y propone o ejecuta acciones según la política del espacio y el rol. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
@@ -73,7 +73,7 @@ npx playwright install chromium
 npm test
 ~~~
 
-apps/api/e2e/h1.mjs es la validación de salida de H1. Crea dos empresas con el operador, siembra los mismos PDF con los mismos identificadores en ambas (python -m folio.seed en el worker) y comprueba inicio de sesión con PKCE, invitaciones de un solo uso, la matriz RBAC de 33 rutas por cinco perfiles contra el contrato, que búsqueda, citas y archivos no crucen espacios, RLS, parámetros, auditoría, revocación y verificación de origen. Escribe out/h1.json y out/h1-fixture.json, que usa npm test para recorrer la interfaz con un propietario, un lector y una cuenta sin invitación. Ver docs/adr/003-identidad-rbac-h1.md.
+apps/api/e2e/h1.mjs es la validación de salida de H1. Crea dos empresas con el operador, siembra los mismos PDF con los mismos identificadores en ambas (python -m folio.seed en el worker) y comprueba inicio de sesión con PKCE, invitaciones de un solo uso, la matriz RBAC de 42 rutas por cinco perfiles contra el contrato, que búsqueda, citas y archivos no crucen espacios, RLS, parámetros, auditoría, revocación y verificación de origen. Escribe out/h1.json y out/h1-fixture.json, que usa npm test para recorrer la interfaz con un propietario, un lector y una cuenta sin invitación. Ver docs/adr/003-identidad-rbac-h1.md.
 
 Con Chromium instalado se puede omitir la descarga y ejecutar CHROMIUM=/usr/bin/chromium npm test. El flujo de GitHub Actions reproduce las pruebas en un entorno nuevo. El control de secretos es heurístico. Revisar el diff antes de publicar.
 
@@ -145,6 +145,33 @@ node apps/api/e2e/h3.mjs
 ~~~
 
 `--split ajuste --tune` recalcula los umbrales (out/h3-umbrales.json). Solo se usa en ajuste: los umbrales se congelan en evals/h3/umbrales.json antes de evaluar reserva. Para comparar otros modelos, descargarlos con `pull.py --model <nombre>`, levantar un servidor por modelo con la imagen de infra/embed y pasar un `--embedder nombre=url` por cada uno. apps/api/e2e/h3.mjs valida por la API la paráfrasis con el piso calibrado, la cita de la página girada, la evidencia ausente, las citas tras una nueva revisión y el máximo de dos fragmentos por página. Escribe out/h3-e2e.json. Ver docs/adr/007-busqueda-rag-h3.md con la comparación, la decisión y el costo.
+
+## Chat integrado (H4)
+
+El panel Asistente pregunta a los documentos del espacio activo, a los de una fuente o a un documento elegido; el alcance se muestra junto a cada respuesta. La respuesta llega por SSE (`message.started`, `message.delta`, `citation.added`, `navigation.suggested`, `action.proposed`, `action.executed`, `action.denied`, `message.completed`, `message.failed`), cada evento con su id, y el navegador se reconecta con `Last-Event-ID`. La conversación queda guardada y es privada de quien la inició. Antes de mostrar texto, el modelo copia la frase que responde y la API comprueba que está en el fragmento citado; sin una cita verificada, el chat responde que no encuentra evidencia suficiente. Cada cita abre la versión, la página y la región por su identificador (`GET .../chat/citations/{id}`).
+
+La generación usa Qwen3 1.7B (Apache-2.0, GGUF de Docker Hub, digest en infra/embed/models.json) servido por llama.cpp en CPU, en el servicio `llm` de Compose. Sin modelo configurado, o con el parámetro `agent.answerMode` en `extractive`, el chat responde con los fragmentos recuperados.
+
+~~~sh
+python3 infra/embed/pull.py --generator              # descarga y verifica el GGUF (1,1 GB)
+export Folio__Generator__Url=http://127.0.0.1:8091 Folio__Generator__Model=qwen3-1.7b-q4_k_m   # API
+docker compose --profile embed --profile llm up -d --wait --build
+~~~
+
+`Folio__Generator__ApiKey` permite usar un endpoint compatible con OpenAI en lugar del local, con el mismo puerto.
+
+Acciones del agente: el catálogo está en `apps/api/Core/Agent.cs` y cada espacio elige el modo en Parámetros (deshabilitada, sugerir, confirmar o ejecutar dentro de lo admitido). Por defecto: cargar un archivo adjunto se ejecuta; etiquetar, renombrar y mover piden confirmación; sugerir etiquetas o carpeta solo propone. Eliminar, cambiar accesos, exportar o cambiar la configuración del agente nunca se hacen desde el chat. Las acciones salen solo del mensaje que escribe la persona (por ejemplo «Etiqueta este documento como Contratos» o «Mueve «Acta» a la carpeta Legal»), nunca del texto de un documento. Las etiquetas y carpetas se validan contra los catálogos `tags` y `folders`. Confirmar (`POST .../actions/{id}/confirm`) vuelve a comprobar vigencia, revisión de parámetros, versión del documento y permisos; una propuesta ya ejecutada devuelve el mismo resultado. Todo queda en Auditoría con la revisión de política usada.
+
+Si se retira el acceso de una persona mientras recibe una respuesta, el stream se corta antes del siguiente evento, la respuesta queda revocada sin texto y se auditan `chat.stream_revoked` y `chat.answer_revoked`.
+
+Validación, con los servicios de H3, el perfil `llm`, el simulador de Drive y la carpeta local:
+
+~~~sh
+node apps/api/e2e/h4.mjs
+node evals/h4/bench.mjs --split reserva --expect evals/runs/h4-reserva.json
+~~~
+
+apps/api/e2e/h4.mjs recorre el chat por la API: SSE con citas verificadas y reconexión, abstención, alcance, privacidad y aislamiento, una acción permitida (adjunto), una con confirmación y revalidación, acciones denegadas por política, RBAC y riesgo, revocación durante una respuesta y la validación integrada del anexo v0.4 con tres orígenes. Escribe out/h4-e2e.json. evals/h4/bench.mjs compara la respuesta generada con la extractiva sobre las preguntas de H3 y escribe out/h4-<split>.json. Ver docs/adr/008-chat-h4.md.
 
 ## Ensayo H0.1
 
