@@ -86,6 +86,9 @@ export const errorText: Record<string, string> = {
   sources_key_missing: "Falta la clave que cifra las credenciales de las fuentes (Folio__Sources__Key).",
   not_supported: "Esa fuente no admite esta acción.",
   request_conflict: "Esa solicitud pertenece a otra persona.",
+  invalid_name: "El nombre debe tener entre 1 y 80 caracteres.",
+  invalid_scope: "Elige al menos un permiso.",
+  invalid_grace: "El periodo de gracia debe estar entre 0 y 168 horas.",
   document_from_source: "Este documento viene de una fuente: reimpórtalo desde ella para crear una revisión.",
 };
 

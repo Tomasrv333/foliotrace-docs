@@ -36,7 +36,7 @@ try {
   for (const width of [390, 1024, 1440]) {
     const { context, page } = await signIn(width, fixture.owner);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria"]) {
+    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones"]) {
       const response = await page.goto(`${WEB}/${route}`);
       assert.equal(response.status(), 200);
       await page.locator(".content h1").waitFor();
@@ -195,9 +195,15 @@ try {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
 
-    await page.getByRole("searchbox").fill("¿Cuánto costó la papelería en enero?");
-    await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: /Costos del trimestre · v1 · Costos!B5:D5/ }).click();
+    const question = "¿Cuánto costó la papelería en enero?";
+    await page.getByRole("searchbox").fill(question);
+    await page.getByRole("searchbox").press("Enter");
+    // The results of this question, not of the previous one, before looking for the range.
+    const evidence = page.locator(`.evidence[data-query="${question}"]`);
+    await evidence.waitFor({ timeout: 60000 });
+    const cell = evidence.getByRole("button", { name: /Costos del trimestre · v1 · Costos!B5:D5/ });
+    if (!(await cell.count())) throw new Error("B5:D5 missing from: " + (await evidence.innerText()));
+    await cell.click();
     await dialog.getByRole("table", { name: "Celdas citadas Costos!B5:D5" }).getByText("Papelería").waitFor();
     assert(await noOverflow(page));
     if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/cita-hoja.png` });

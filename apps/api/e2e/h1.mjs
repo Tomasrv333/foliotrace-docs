@@ -137,6 +137,11 @@ const endpoints = [
   ["GET", "/agent/policy", "documents.read"],
   ["POST", `/actions/${randomUUID()}/confirm`, "agent.actions.confirm", undefined, "/actions/{proposal}/confirm"],
   ["POST", `/actions/${randomUUID()}/reject`, "documents.read", undefined, "/actions/{proposal}/reject"],
+  // H5 service identities (external API)
+  ["GET", "/service-clients", "integrations.manage"],
+  ["POST", "/service-clients", "integrations.manage", { name: "", scopes: [] }],
+  ["POST", `/service-clients/${randomUUID()}/rotate`, "integrations.manage", {}, "/service-clients/{client}/rotate"],
+  ["POST", `/service-clients/${randomUUID()}/revoke`, "integrations.manage", undefined, "/service-clients/{client}/revoke"],
 ];
 
 await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {

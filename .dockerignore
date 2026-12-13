@@ -1,0 +1,13 @@
+# Build contexts of deploy/compose.yaml use the repository root: keep secrets, data and builds out.
+.env
+deploy/.env
+**/.env
+var/
+out/
+backups/
+**/node_modules/
+**/.next/
+**/bin/
+**/obj/
+**/__pycache__/
+.git/

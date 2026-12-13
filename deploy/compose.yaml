@@ -1,0 +1,168 @@
+# FolioTrace self-hosted distribution (H5). Everything runs in containers built from this
+# repository: PostgreSQL + pgvector, migrations, the ingestion worker, the API and the web.
+#
+#   deploy/install.sh                     # first install: secrets in deploy/.env, build, migrate, start
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env ps
+#
+# Networks: `backend` is internal (no route to the Internet): the database, the worker (parsers,
+# OCR, LibreOffice) and the local models only talk to each other and to the API. The API also
+# joins `edge` to reach Google and the web; only the web publishes a port, on loopback by default.
+# Put a TLS reverse proxy in front of it (docs/runbook.md) and set FOLIO_PUBLIC_ORIGIN to https.
+name: ${COMPOSE_PROJECT_NAME:-foliotrace}
+
+x-db-password: &db-password ${POSTGRES_PASSWORD:?Run deploy/install.sh or set POSTGRES_PASSWORD in deploy/.env}
+
+services:
+  db:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: *db-password
+      POSTGRES_DB: folio
+    volumes:
+      - data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "folio"]
+      interval: 2s
+      retries: 30
+
+  # One-shot: prepares the objects volume for the non-root services and applies pending
+  # migrations (infra/migrate.sh), then sets the passwords of folio_api and folio_worker.
+  migrate:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    restart: "no"
+    command: ["sh", "-c", "chown 1654:1654 /objects /keys && chmod 750 /objects /keys && /infra/migrate.sh"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: *db-password
+      FOLIO_API_DB_PASSWORD: ${FOLIO_API_DB_PASSWORD:?Set FOLIO_API_DB_PASSWORD}
+      FOLIO_WORKER_DB_PASSWORD: ${FOLIO_WORKER_DB_PASSWORD:?Set FOLIO_WORKER_DB_PASSWORD}
+    volumes:
+      - ../infra:/infra:ro
+      - objects:/objects
+      - keys:/keys
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: ../workers/ingestion
+    image: foliotrace-worker:${FOLIO_VERSION:-local}
+    restart: unless-stopped
+    user: "1654:1654"
+    environment:
+      DATABASE_URL: postgresql://folio_worker:${FOLIO_WORKER_DB_PASSWORD}@db/folio
+      FOLIO_OBJECTS: /objects
+      HOME: /tmp
+      FOLIO_EMBED_URL: ${FOLIO_EMBED_URL:-}
+      FOLIO_EMBED_MODEL: ${FOLIO_EMBED_MODEL:-}
+    volumes:
+      - objects:/objects
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: foliotrace-api:${FOLIO_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Folio__PublicOrigin: ${FOLIO_PUBLIC_ORIGIN:-http://127.0.0.1:3000}
+      Folio__Objects: /objects
+      Folio__DataProtectionKeys: /keys
+      Folio__DbHost: db
+      Folio__DbUser: folio_api
+      Folio__DbPassword: ${FOLIO_API_DB_PASSWORD}
+      Folio__Formats: ${FOLIO_FORMATS:-}
+      Folio__Sources__Key: ${FOLIO_SOURCES_KEY:?Set FOLIO_SOURCES_KEY}
+      Folio__Sources__LocalRoots: ${FOLIO_LOCAL_ROOTS:-}
+      Folio__Telemetry__MetricsToken: ${FOLIO_METRICS_TOKEN:-}
+      Folio__Api__RequestsPerMinute: ${FOLIO_API_REQUESTS_PER_MINUTE:-120}
+      Folio__Retention__IntervalMinutes: ${FOLIO_RETENTION_INTERVAL_MINUTES:-60}
+      # Google sign-in (required to enter) and Google Drive (optional), operator credentials.
+      Folio__Oidc__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Folio__Oidc__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Folio__Drive__ClientId: ${GOOGLE_DRIVE_CLIENT_ID:-}
+      Folio__Drive__ClientSecret: ${GOOGLE_DRIVE_CLIENT_SECRET:-}
+      Folio__Drive__ApiKey: ${GOOGLE_DRIVE_API_KEY:-}
+      Folio__Drive__AppId: ${GOOGLE_DRIVE_APP_ID:-}
+      # Models (H3/H4). Empty: lexical search and extractive answers, no model needed.
+      Folio__Embedder__Url: ${FOLIO_EMBED_URL:-}
+      Folio__Embedder__Model: ${FOLIO_EMBED_MODEL:-}
+      Folio__Generator__Url: ${FOLIO_GENERATOR_URL:-}
+      Folio__Generator__Model: ${FOLIO_GENERATOR_MODEL:-}
+      Folio__Generator__ApiKey: ${FOLIO_GENERATOR_API_KEY:-}
+    volumes:
+      - objects:/objects
+      - keys:/keys
+      - ${FOLIO_LOCAL_FOLDERS:-./empty}:/srv/folders:ro
+    networks: [backend, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: foliotrace-web:${FOLIO_VERSION:-local}
+    restart: unless-stopped
+    ports:
+      - ${FOLIO_HTTP_BIND:-127.0.0.1}:${FOLIO_HTTP_PORT:-3000}:3000
+    networks: [edge]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Local models (optional): deploy/install.sh --models granite|gemma downloads them into
+  # FOLIO_MODELS_DIR and enables these profiles.
+  embed:
+    profiles: [embed]
+    build: ../infra/embed
+    image: foliotrace-llama:${FOLIO_VERSION:-local}
+    restart: unless-stopped
+    command: ["-m", "/models/${FOLIO_EMBED_FILE:-granite-embedding-multilingual-278M-F16.gguf}", "--embedding", "--host", "0.0.0.0",
+              "--port", "8080", "-t", "${FOLIO_EMBED_THREADS:-4}", "-c", "2048", "-b", "2048", "-ub", "2048"]
+    volumes:
+      - ${FOLIO_MODELS_DIR:-../var/models}:/models:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 3s
+      retries: 40
+  llm:
+    profiles: [llm]
+    build: ../infra/embed
+    image: foliotrace-llama:${FOLIO_VERSION:-local}
+    restart: unless-stopped
+    command: ["-m", "/models/qwen3-1.7b-q4_K_M.gguf", "--jinja", "--host", "0.0.0.0", "--port", "8080",
+              "-t", "${FOLIO_LLM_THREADS:-4}", "-c", "${FOLIO_LLM_CONTEXT:-8192}", "--parallel", "${FOLIO_LLM_PARALLEL:-1}"]
+    volumes:
+      - ${FOLIO_MODELS_DIR:-../var/models}:/models:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 3s
+      retries: 60
+
+networks:
+  backend:
+    internal: true
+  edge: {}
+
+volumes:
+  data:
+  objects:
+  # ASP.NET Core data protection keys (sign-in state). Not needed in backups: losing them only
+  # interrupts logins in progress.
+  keys:

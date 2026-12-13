@@ -2,8 +2,8 @@
  "openapi": "3.1.0",
  "info": {
   "title": "FolioTrace",
-  "version": "0.4.0",
-  "description": "H1. /api/app is the browser API: session cookie folio_session (HttpOnly, SameSite=Lax), writes require Origin equal to the web origin. Space routes check membership and the listed permission (x-permission) before touching data: 404 for non-members, 403 for members without the permission."
+  "version": "0.5.0",
+  "description": "H1. /api/app is the browser API: session cookie folio_session (HttpOnly, SameSite=Lax), writes require Origin equal to the web origin. Space routes check membership and the listed permission (x-permission) before touching data: 404 for non-members, 403 for members without the permission. H5: /api/v1 is the external API for service identities (OAuth 2.0 client credentials, bearer tokens, x-scope per route, cursor pagination, per-client quota, stable error codes; no cookies). There are no writes in v1 yet, so no idempotency keys."
  },
  "paths": {
   "/health": {
@@ -2525,6 +2525,514 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/service-clients": {
+   "get": {
+    "operationId": "listServiceClients",
+    "responses": {
+     "200": {
+      "description": "Service clients of the space, without secrets"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "integrations.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createServiceClient",
+    "responses": {
+     "201": {
+      "description": "Created. clientSecret is returned only here"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "integrations.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ServiceClientRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/app/spaces/{space}/service-clients/{client}/rotate": {
+   "post": {
+    "operationId": "rotateServiceClient",
+    "responses": {
+     "200": {
+      "description": "New secret, returned once. The previous one stays valid for graceHours (default Folio:Api:RotationGraceHours, max 168)"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "integrations.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "graceHours": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 168
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/app/spaces/{space}/service-clients/{client}/revoke": {
+   "post": {
+    "operationId": "revokeServiceClient",
+    "responses": {
+     "204": {
+      "description": "Revoked; its tokens stop working at once"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "integrations.manage",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/v1/oauth/token": {
+   "post": {
+    "operationId": "issueServiceToken",
+    "tags": [
+     "v1"
+    ],
+    "description": "OAuth 2.0 client credentials (RFC 6749 §4.4). Client authentication by HTTP Basic or client_id/client_secret form fields. Limited per client by Folio:Api:TokensPerMinute.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "grant_type"
+        ],
+        "properties": {
+         "grant_type": {
+          "enum": [
+           "client_credentials"
+          ]
+         },
+         "client_id": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "client_secret": {
+          "type": "string"
+         },
+         "scope": {
+          "type": "string",
+          "description": "Space separated subset of the client's scopes; default all"
+         },
+         "audience": {
+          "type": "string",
+          "description": "Must equal Folio:Api:Audience (default foliotrace-api-v1) when present"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Bearer token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_request, unsupported_grant_type, invalid_scope or invalid_target",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_client",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited, with Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents": {
+   "get": {
+    "operationId": "v1ListDocuments",
+    "tags": [
+     "v1"
+    ],
+    "x-scope": "documents.read",
+    "security": [
+     {
+      "serviceToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200,
+       "default": 50
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "nextCursor of the previous page"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Documents with a ready active version in the client's space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/V1Document"
+           }
+          },
+          "nextCursor": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_cursor",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_token (missing, unknown, expired, other audience or revoked client)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "insufficient_scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited, with Retry-After (Folio:Api:RequestsPerMinute per client)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}": {
+   "get": {
+    "operationId": "v1GetDocument",
+    "tags": [
+     "v1"
+    ],
+    "x-scope": "documents.read",
+    "security": [
+     {
+      "serviceToken": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Document and its ready versions (id, label, format, createdAt, sha256, size)"
+     },
+     "404": {
+      "description": "not_found (also for documents of other spaces)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_token (missing, unknown, expired, other audience or revoked client)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "insufficient_scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited, with Retry-After (Folio:Api:RequestsPerMinute per client)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/search": {
+   "post": {
+    "operationId": "v1Search",
+    "tags": [
+     "v1"
+    ],
+    "x-scope": "search.query",
+    "security": [
+     {
+      "serviceToken": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "query"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "query": {
+          "type": "string",
+          "maxLength": 500
+         },
+         "source": {
+          "type": "string",
+          "description": "library or a source connection id"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Same body as the web search: results with citation (contracts/citation.json), text, similarity and origin; insufficient=true when there is no evidence"
+     },
+     "422": {
+      "description": "invalid_query or invalid_source",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "embedder_unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_token (missing, unknown, expired, other audience or revoked client)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "insufficient_scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited, with Retry-After (Folio:Api:RequestsPerMinute per client)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -2538,7 +3046,13 @@
      "error": {
       "type": "string"
      },
-     "detail": {}
+     "detail": {},
+     "error_description": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
     }
    },
    "Citation": {
@@ -3291,6 +3805,110 @@
       "description": "Idempotency key"
      }
     }
+   },
+   "ServiceClientRequest": {
+    "type": "object",
+    "required": [
+     "name",
+     "scopes"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "enum": [
+        "documents.read",
+        "search.query"
+       ]
+      }
+     }
+    }
+   },
+   "TokenResponse": {
+    "type": "object",
+    "properties": {
+     "access_token": {
+      "type": "string"
+     },
+     "token_type": {
+      "const": "Bearer"
+     },
+     "expires_in": {
+      "type": "integer"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "audience": {
+      "type": "string"
+     }
+    }
+   },
+   "V1Document": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "title": {
+      "type": "string"
+     },
+     "folder": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "activeVersion": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "format": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       }
+      }
+     },
+     "versions": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "origin": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      }
+     }
+    }
    }
   },
   "securitySchemes": {
@@ -3298,6 +3916,19 @@
     "type": "apiKey",
     "in": "cookie",
     "name": "folio_session"
+   },
+   "serviceToken": {
+    "type": "oauth2",
+    "description": "Service identity of one space. Opaque short-lived token (Folio:Api:TokenMinutes, default 10).",
+    "flows": {
+     "clientCredentials": {
+      "tokenUrl": "/api/v1/oauth/token",
+      "scopes": {
+       "documents.read": "List and read document metadata",
+       "search.query": "Search with citations"
+      }
+     }
+    }
    }
   }
  }

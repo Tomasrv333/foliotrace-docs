@@ -8,3 +8,6 @@ __pycache__/
 next-env.d.ts
 out/
 var/
+deploy/.env
+deploy/.env.*
+backups/

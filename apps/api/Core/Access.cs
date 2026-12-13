@@ -20,12 +20,14 @@ public static class Permission
     public const string SourcesManage = "sources.manage";
     public const string AgentActionsConfirm = "agent.actions.confirm";
     public const string AuditRead = "audit.read";
+    // H5: service identities (M2M) for the external API.
+    public const string IntegrationsManage = "integrations.manage";
 
     public static readonly IReadOnlyList<string> All =
     [
         MembersRead, MembersInvite, MembersRemove, RolesAssign, CatalogsRead, CatalogsWrite,
         ParametersRead, ParametersWrite, ParametersPublish, DocumentsRead, DocumentsWrite, DocumentsMove,
-        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead,
+        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage,
     ];
 }
 

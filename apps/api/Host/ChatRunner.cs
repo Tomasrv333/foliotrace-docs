@@ -126,7 +126,23 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
         await Finish(ctx.Actor, ctx.Reply, "completed", body, run, null);
     }
 
-    Task Finish(Actor actor, Guid reply, string state, string body, JsonObject run, string? error) => db.Space(actor.Space, async tx =>
+    static readonly System.Diagnostics.Metrics.Meter Meter = new("FolioTrace");
+    static readonly System.Diagnostics.Metrics.Counter<long> Answers =
+        Meter.CreateCounter<long>("folio.chat.answers", description: "Chat answers by state and outcome");
+    static readonly System.Diagnostics.Metrics.Histogram<double> FirstDelta =
+        Meter.CreateHistogram<double>("folio.chat.first_delta", "ms", "Time until the first answer text");
+    static readonly System.Diagnostics.Metrics.Histogram<double> Generation =
+        Meter.CreateHistogram<double>("folio.chat.generation", "ms", "Generation time of an answer");
+
+    Task Finish(Actor actor, Guid reply, string state, string body, JsonObject run, string? error)
+    {
+        Answers.Add(1, new("state", state), new("outcome", run["outcome"]?.ToString() ?? "none"));
+        if (run["firstDeltaMs"] is JsonValue first) FirstDelta.Record(first.GetValue<long>());
+        if (run["generationMs"] is JsonValue generation) Generation.Record(generation.GetValue<long>());
+        return Store(actor, reply, state, body, run, error);
+    }
+
+    Task Store(Actor actor, Guid reply, string state, string body, JsonObject run, string? error) => db.Space(actor.Space, async tx =>
     {
         if (state != "completed")
         {

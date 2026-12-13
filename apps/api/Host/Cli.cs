@@ -6,9 +6,48 @@ using FolioTrace.Core;
 ///   dotnet run --project apps/api/Host -- invite --space-name "Estudio Norte" --email ana@norte.example --role owner
 ///   dotnet run --project apps/api/Host -- invite --space 3f… --email bruno@norte.example --role reader
 /// Prints JSON with the space id and the single-use invitation URL.
+/// H5:
+///   … -- service-client --space 3f… --name "Intranet" --scopes documents.read,search.query
+///        Creates a service identity (M2M) and prints its client id and secret once.
+///   … -- retention      Runs the retention sweep now and prints what it deleted.
+///   … -- db-check       Prints the database role the API connects as and its privileges.
 /// </summary>
 static class Cli
 {
+    public static Task Run(string command, IServiceProvider services, string[] args) => command switch
+    {
+        "invite" => Invite(services, args),
+        "service-client" => ServiceClient(services, args),
+        "retention" => RetentionNow(services),
+        "db-check" => DbCheckNow(services),
+        _ => throw new ArgumentException("Unknown command " + command),
+    };
+
+    static string? Arg(string[] args, string name)
+    {
+        var i = Array.IndexOf(args, "--" + name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
+    static async Task ServiceClient(IServiceProvider services, string[] args)
+    {
+        var name = Arg(args, "name");
+        var scopes = ServiceScopes.ForClient(Arg(args, "scopes")?.Split(',', ' ', StringSplitOptions.RemoveEmptyEntries));
+        if (!Guid.TryParse(Arg(args, "space"), out var space) || !ServiceClients.ValidName(name) || scopes is null)
+            throw new ArgumentException("Usage: service-client --space ID --name NAME --scopes documents.read,search.query");
+        var db = services.GetRequiredService<Db>();
+        if (await db.Global(tx => tx.Row("SELECT 1 FROM workspace WHERE id=@i", r => r.GetInt32(0), ("i", space))) == 0)
+            throw new ArgumentException("Unknown space " + space);
+        var result = await db.Space(space, tx => ServiceEndpoints.Create(tx, space, null, name!.Trim(), scopes));
+        Console.WriteLine(JsonSerializer.Serialize(result, JsonSerializerOptions.Web));
+    }
+
+    static async Task RetentionNow(IServiceProvider services) =>
+        Console.WriteLine(JsonSerializer.Serialize(await services.GetRequiredService<Retention>().Sweep(), JsonSerializerOptions.Web));
+
+    static async Task DbCheckNow(IServiceProvider services) =>
+        Console.WriteLine(JsonSerializer.Serialize(await DbCheck.Describe(services.GetRequiredService<Npgsql.NpgsqlDataSource>()), JsonSerializerOptions.Web));
+
     public static async Task Invite(IServiceProvider services, string[] args)
     {
         string? Arg(string name)
