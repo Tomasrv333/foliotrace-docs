@@ -946,3 +946,199 @@ dialog.wide {
   color: var(--muted, #5b6066);
   line-height: 1.5;
 }
+
+/* H2.3 · sources */
+.heading .heading-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  color: inherit;
+}
+.heading .heading-actions .upload {
+  margin-left: 0;
+}
+.origin-filter {
+  height: 40px;
+  max-width: 200px;
+}
+.source > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.origin-note {
+  display: block;
+  font-size: 12px;
+  color: var(--soft);
+}
+.hit-origin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.hit-origin svg {
+  width: 13px;
+}
+.source-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.source-name svg {
+  width: 16px;
+}
+.sources small.error {
+  display: block;
+}
+.source-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.setting > .source-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.source-actions .secondary {
+  height: 34px;
+  padding: 0 12px;
+}
+.activity {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 14px;
+  list-style: none;
+  font-size: 13px;
+  background: var(--wash);
+  border-radius: var(--radius);
+  line-height: 1.7;
+}
+.activity time {
+  color: var(--soft);
+  margin-right: 6px;
+}
+.add-source {
+  margin-top: 22px;
+}
+dialog.import {
+  width: min(620px, 94vw);
+}
+.import-body {
+  display: grid;
+  gap: 14px;
+  line-height: 1.5;
+  padding: 22px 24px 26px;
+}
+.import-body p {
+  padding: 0;
+}
+.pick-source {
+  display: grid;
+  gap: 6px;
+}
+.choice,
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+.choice svg,
+.entry svg {
+  width: 16px;
+  flex: none;
+}
+.choice input,
+.entry input {
+  position: static;
+  width: auto;
+  opacity: 1;
+  margin: 0;
+}
+.choice small {
+  display: block;
+  font-size: 12px;
+  color: var(--soft);
+}
+.choice:has(input:checked) {
+  border-color: var(--ink);
+}
+.entry.unsupported {
+  color: var(--soft);
+  cursor: default;
+}
+.browser ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+}
+.crumbs span {
+  display: inline-flex;
+  align-items: center;
+}
+.crumbs svg {
+  width: 14px;
+  color: var(--soft);
+}
+.crumbs button {
+  padding: 2px 4px;
+  border-radius: 4px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.picker {
+  width: 100%;
+  height: 300px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.destination {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--wash);
+  border-radius: var(--radius);
+}
+.destination .primary {
+  justify-self: start;
+}
+@media (max-width: 640px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading .heading-actions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .tools:has(.origin-filter) {
+    flex-wrap: wrap;
+  }
+  .tools .search {
+    flex-basis: calc(100% - 110px);
+  }
+  .origin-filter {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

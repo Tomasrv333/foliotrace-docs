@@ -87,9 +87,10 @@ await check("invitación de un solo uso, ligada al destinatario y con rotación 
 // Independent expectation of the RBAC table (Anexo v0.2), not imported from the implementation.
 const can = {
   owner: "*",
-  admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read"],
-  editor: ["catalogs.read", "documents.read", "documents.write"],
-  reader: ["catalogs.read", "documents.read"],
+  admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
+    "sources.read", "sources.manage"],
+  editor: ["catalogs.read", "documents.read", "documents.write", "sources.read", "sources.import"],
+  reader: ["catalogs.read", "documents.read", "sources.read"],
 };
 const doc = `${sample.document}`;
 const endpoints = [
@@ -117,6 +118,15 @@ const endpoints = [
   ["POST", `/uploads/${randomUUID()}/complete`, "documents.write", undefined, "/uploads/{upload}/complete"],
   ["GET", `/jobs/${randomUUID()}`, "documents.read", undefined, "/jobs/{job}"],
   ["POST", `/jobs/${randomUUID()}/retry`, "documents.write", undefined, "/jobs/{job}/retry"],
+  ["GET", "/sources", "sources.read"],
+  ["POST", "/sources", "sources.manage", { provider: "ftp", alias: "x" }],
+  ["PATCH", `/sources/${randomUUID()}`, "sources.manage", { alias: "x" }, "/sources/{connection}"],
+  ["POST", `/sources/${randomUUID()}/authorize`, "sources.manage", {}, "/sources/{connection}/authorize"],
+  ["POST", `/sources/${randomUUID()}/disconnect`, "sources.manage", undefined, "/sources/{connection}/disconnect"],
+  ["GET", `/sources/${randomUUID()}/activity`, "sources.manage", undefined, "/sources/{connection}/activity"],
+  ["GET", `/sources/${randomUUID()}/items`, "sources.import", undefined, "/sources/{connection}/items"],
+  ["POST", `/sources/${randomUUID()}/picker`, "sources.import", undefined, "/sources/{connection}/picker"],
+  ["POST", `/sources/${randomUUID()}/imports`, "sources.import", { request: randomUUID(), item: "x" }, "/sources/{connection}/imports"],
 ];
 
 await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {

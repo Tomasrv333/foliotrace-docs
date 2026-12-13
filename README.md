@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
@@ -12,8 +12,16 @@ set -a; . ./.env; set +a
 export FOLIO_OBJECTS_DIR=$PWD/var/objects Folio__Objects=$PWD/var/objects ASPNETCORE_ENVIRONMENT=Development
 export FOLIO_WORKER_USER=$(id -u):$(id -g)
 export Folio__Oidc__Authority=http://127.0.0.1:5090 Folio__Oidc__ClientId=folio-dev Folio__Oidc__ClientSecret=folio-dev-secret
-mkdir -p var/objects
+# H2.3: Google Drive simulado, clave que sella las credenciales de las fuentes y carpetas autorizadas.
+D=http://127.0.0.1:5091
+export Folio__Drive__ClientId=folio-drive-dev Folio__Drive__ClientSecret=folio-drive-dev-secret Folio__Drive__ApiKey=folio-drive-dev-key Folio__Drive__AppId=000000000000
+export Folio__Drive__AuthUrl=$D/o/oauth2/v2/auth Folio__Drive__TokenUrl=$D/token Folio__Drive__RevokeUrl=$D/revoke Folio__Drive__UserInfoUrl=$D/v1/userinfo Folio__Drive__ApiBase=$D/ Folio__Drive__PickerUrl=$D/picker
+test -f var/sources.key || (umask 077; mkdir -p var; openssl rand -base64 32 > var/sources.key)
+export Folio__Sources__Key=$(cat var/sources.key)
+export Folio__Sources__LocalRoots="compartida=$PWD/var/carpeta;archivo=$PWD/var/archivo"
+mkdir -p var/objects var/carpeta var/archivo
 node infra/oidc-dev.mjs &
+node infra/drive-dev.mjs &
 docker compose up -d --wait --build
 for m in infra/0*.sql; do docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$m"; done
 dotnet restore apps/api/Host --locked-mode
@@ -58,13 +66,14 @@ dotnet run --project apps/api/Tests
 node apps/api/e2e/h1.mjs
 node apps/api/e2e/h2.mjs
 node apps/api/e2e/h22.mjs
+node apps/api/e2e/h23.mjs
 cd apps/web
 npm audit
 npx playwright install chromium
 npm test
 ~~~
 
-apps/api/e2e/h1.mjs es la validación de salida de H1. Crea dos empresas con el operador, siembra los mismos PDF con los mismos identificadores en ambas (python -m folio.seed en el worker) y comprueba inicio de sesión con PKCE, invitaciones de un solo uso, la matriz RBAC de 17 rutas por cinco perfiles contra el contrato, que búsqueda, citas y archivos no crucen espacios, RLS, parámetros, auditoría, revocación y verificación de origen. Escribe out/h1.json y out/h1-fixture.json, que usa npm test para recorrer la interfaz con un propietario, un lector y una cuenta sin invitación. Ver docs/adr/003-identidad-rbac-h1.md.
+apps/api/e2e/h1.mjs es la validación de salida de H1. Crea dos empresas con el operador, siembra los mismos PDF con los mismos identificadores en ambas (python -m folio.seed en el worker) y comprueba inicio de sesión con PKCE, invitaciones de un solo uso, la matriz RBAC de 33 rutas por cinco perfiles contra el contrato, que búsqueda, citas y archivos no crucen espacios, RLS, parámetros, auditoría, revocación y verificación de origen. Escribe out/h1.json y out/h1-fixture.json, que usa npm test para recorrer la interfaz con un propietario, un lector y una cuenta sin invitación. Ver docs/adr/003-identidad-rbac-h1.md.
 
 Con Chromium instalado se puede omitir la descarga y ejecutar CHROMIUM=/usr/bin/chromium npm test. El flujo de GitHub Actions reproduce las pruebas en un entorno nuevo. El control de secretos es heurístico. Revisar el diff antes de publicar.
 
@@ -87,6 +96,29 @@ node apps/api/e2e/h22.mjs
 ~~~
 
 folio.matrix aplica la matriz v0.2 a los archivos ficticios de evals/h2.2 (generados con `python evals/formatos.py --generate`) y escribe out/h2.2.json y una imagen anotada por caso en out/h2.2/; debe terminar con passed true. folio.diagrams evalúa aparte la interpretación de diagramas y escribe out/h2.2-diagramas.json. apps/api/e2e/h22.mjs repite el flujo por la API y escribe out/h22.json. Ver docs/adr/005-formatos-h2.2.md.
+
+## Fuentes (H2.3)
+
+En Administración › Fuentes, un propietario o administrador crea conexiones: Google Drive (se autoriza aparte del inicio de sesión) o una carpeta local elegida entre las que autoriza el operador. Un editor usa Importar en la Biblioteca: en Drive elige archivos con Picker y en la carpeta navega y marca archivos; antes de confirmar ve el destino y que se crea una copia. Los Google Docs se exportan a DOCX y las Hojas a XLSX; el resto se descarga si su formato está habilitado. Volver a importar un archivo (icono de cada fila) crea una revisión solo si sus bytes cambiaron. La biblioteca muestra el origen de cada documento, filtra por fuente y la cita enlaza al original. Deshabilitar o desconectar una fuente, o que deje de responder, impide importar desde ella pero no afecta a las copias ni a las demás fuentes. Ver docs/adr/006-fuentes-h2.3.md.
+
+Configuración de la API:
+
+- `Folio__Sources__Key`: 32 bytes en base64 que sellan (AES-GCM) los tokens de las conexiones. Guardarla fuera del repositorio y de la base; sin ella no se puede autorizar Drive.
+- `Folio__Sources__LocalRoots`: carpetas autorizadas, `nombre=/ruta;otro=/ruta`. Montarlas en modo lectura para el proceso de la API. Las conexiones guardan solo el nombre; no se siguen enlaces ni se sale de la raíz.
+- `Folio__Drive__ClientId`, `Folio__Drive__ClientSecret`, `Folio__Drive__ApiKey` y `Folio__Drive__AppId` habilitan Drive. Las URL (`AuthUrl`, `TokenUrl`, `RevokeUrl`, `UserInfoUrl`, `ApiBase`, `PickerUrl`) solo se definen para el simulador.
+
+infra/drive-dev.mjs es un Google Drive simulado para desarrollo y CI (puerto 5091): OAuth con PKCE y renovación, revocación, `files.get`, descarga, exportación y la semántica de `drive.file`, más una página que responde como Picker. Cada cuenta empieza con archivos ficticios de evals/. Nunca usarlo en producción.
+
+### Registrar Google Drive real
+
+1. En Google Cloud Console, en el mismo proyecto del inicio de sesión o en otro, habilitar **Google Drive API** y **Google Picker API**.
+2. En la pantalla de consentimiento OAuth, añadir el alcance `https://www.googleapis.com/auth/drive.file` (no requiere verificación restringida) además de `openid` y `email`.
+3. Crear o reutilizar un cliente OAuth de tipo aplicación web y añadir la redirect URI exacta `<origen web>/api/app/sources/drive/callback`. Añadir el origen web como origen de JavaScript autorizado (Picker se abre en el navegador).
+4. Crear una clave de API restringida a Google Picker API y a ese origen web.
+5. Exportar en la API `Folio__Drive__ClientId`, `Folio__Drive__ClientSecret`, `Folio__Drive__ApiKey`, `Folio__Drive__AppId` (número del proyecto) y `Folio__Sources__Key`, sin las variables de URL del simulador. Reiniciar la API.
+6. En Fuentes, crear una conexión de Google Drive y pulsar Autorizar. La web cargará Google Picker real desde `apis.google.com`.
+
+apps/api/e2e/h23.mjs es la validación de salida de H2.3 y de H2: tres orígenes en una biblioteca, administración por rol, consentimiento separado, `drive.file`, idempotencia, reimportación por versión, seguridad de la carpeta, fallo, revocación y desconexión de una fuente sin afectar a las demás, revocación durante la importación y aislamiento entre empresas. Necesita el simulador, las dos carpetas (`FOLIO_LOCAL_ROOT`, por defecto var/carpeta, y `FOLIO_ARCHIVE_ROOT`, var/archivo) y el worker de Compose. Escribe out/h23.json.
 
 ## Ensayo H0.1
 

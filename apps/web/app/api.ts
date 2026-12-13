@@ -72,6 +72,21 @@ export const errorText: Record<string, string> = {
   upload_changed: "El archivo cambió durante la carga. Vuelve a intentarlo.",
   upload_empty: "No llegaron los bytes del archivo.",
   not_retryable: "Esa importación no se puede reintentar.",
+  source_disabled: "Esa fuente está deshabilitada. Un administrador puede habilitarla en Fuentes.",
+  source_not_authorized: "Esa fuente necesita autorización. Un administrador puede autorizarla en Fuentes.",
+  source_unavailable: "La fuente no respondió. Las demás fuentes siguen disponibles; inténtalo más tarde.",
+  source_rate_limited: "La fuente limitó las solicitudes. Inténtalo en unos minutos.",
+  source_item_missing: "El archivo ya no está en la fuente o no se eligió en el selector.",
+  source_item_unreadable: "La cuenta conectada no puede leer ese archivo.",
+  source_root_unknown: "Esa carpeta no está autorizada en el servidor.",
+  invalid_item: "Esa ruta no está permitida dentro de la carpeta.",
+  invalid_alias: "El nombre debe tener entre 1 y 80 caracteres.",
+  invalid_provider: "Ese tipo de fuente no existe.",
+  provider_not_configured: "Esta instancia no tiene Google Drive configurado.",
+  sources_key_missing: "Falta la clave que cifra las credenciales de las fuentes (Folio__Sources__Key).",
+  not_supported: "Esa fuente no admite esta acción.",
+  request_conflict: "Esa solicitud pertenece a otra persona.",
+  document_from_source: "Este documento viene de una fuente: reimpórtalo desde ella para crear una revisión.",
 };
 
 export const describe = (e: unknown) =>

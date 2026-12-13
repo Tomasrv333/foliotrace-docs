@@ -30,6 +30,10 @@ static partial class SpaceEndpoints
                 if (body.Document is { } doc &&
                     await tx.Row("SELECT 1 FROM document WHERE id=@d", r => r.GetInt32(0), ("d", doc)) == 0)
                     return NotFound();
+                // A document imported from a source gets new revisions by re-importing from that source.
+                if (body.Document is { } linked &&
+                    await tx.Row("SELECT 1 FROM source_item WHERE doc=@d", r => r.GetInt32(0), ("d", linked)) == 1)
+                    return Conflict("document_from_source");
                 var id = Guid.NewGuid();
                 var expires = clock.UtcNow + Uploads.Lifetime;
                 var title = Uploads.Title(body.Filename!, body.Title);
@@ -159,7 +163,8 @@ static partial class SpaceEndpoints
             var active = await tx.Row("SELECT coalesce(active_version::text,'') FROM document WHERE id=@d", r => r.GetString(0), ("d", document));
             if (active is null) return NotFound();
             return Results.Ok(await tx.Rows(
-                "SELECT v.id, v.label, v.state, v.sha256, v.size, v.filename, v.created_at, a.email, j.id, j.state, j.last_error, v.format, v.pages " +
+                "SELECT v.id, v.label, v.state, v.sha256, v.size, v.filename, v.created_at, a.email, j.id, j.state, j.last_error, v.format, v.pages, " +
+                "(SELECT (i.result->'provenance')::text FROM source_import i WHERE i.space=v.space AND i.doc=v.doc AND i.version=v.id ORDER BY i.created_at LIMIT 1) " +
                 "FROM document_version v LEFT JOIN account a ON a.id=v.created_by " +
                 "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job x WHERE x.space=v.space AND x.doc=v.doc AND x.version=v.id " +
                 "ORDER BY x.created_at DESC LIMIT 1) j ON true WHERE v.doc=@d ORDER BY v.created_at DESC, v.id",
@@ -170,6 +175,7 @@ static partial class SpaceEndpoints
                     createdBy = r.StringOrNull(7), active = r.GetGuid(0).ToString() == active,
                     job = r.GuidOrNull(8), jobState = r.StringOrNull(9), error = r.StringOrNull(10),
                     format = r.GetString(11), pages = r.IsDBNull(12) ? (int?)null : r.GetInt32(12),
+                    provenance = r.StringOrNull(13) is { } p ? JsonNode.Parse(p) : null,
                 },
                 ("d", document)));
         })).Require(Permission.DocumentsRead);
@@ -201,52 +207,10 @@ static partial class SpaceEndpoints
                 return Conflict("upload_changed");
         }
 
-        Guid doc;
-        Guid version;
-        Guid? job = null;
-        string label;
-        var outcome = Import.Decide(u.Doc, false);
-        if (u.Doc is { } target)
-        {
-            // Serializes concurrent uploads into one document so equal bytes cannot race into two versions.
-            if (await tx.Row("SELECT 1 FROM document WHERE id=@d FOR UPDATE", r => r.GetInt32(0), ("d", target)) == 0) return NotFound();
-            var same = await tx.Row(
-                "SELECT v.id, v.label, (SELECT id FROM ingestion_job j WHERE j.space=v.space AND j.doc=v.doc AND j.version=v.id ORDER BY created_at DESC LIMIT 1) " +
-                "FROM document_version v WHERE v.doc=@d AND v.sha256=@h AND v.state<>'rejected'",
-                r => (Id: r.GetGuid(0), Label: r.StringOrNull(1) ?? "", Job: r.GuidOrNull(2)), ("d", target), ("h", u.Sha));
-            outcome = Import.Decide(target, same.Id != Guid.Empty);
-            doc = target;
-            (version, label, job) = outcome == UploadOutcome.ReuseVersion ? (same.Id, same.Label, same.Job) : (Guid.NewGuid(), "", null);
-        }
-        else
-        {
-            doc = Guid.NewGuid();
-            version = Guid.NewGuid();
-            label = "";
-            await tx.Exec("INSERT INTO document(space,id,title,created_by) VALUES (@s,@d,@t,@a)",
-                ("s", actor.Space), ("d", doc), ("t", u.Title), ("a", actor.Account));
-        }
-
-        if (outcome != UploadOutcome.ReuseVersion)
-        {
-            var count = await tx.Row("SELECT count(*)::int FROM document_version WHERE doc=@d", r => r.GetInt32(0), ("d", doc));
-            label = Uploads.Label(count);
-            var extension = Uploads.Extension(u.Filename);
-            var key = Uploads.ObjectKey(actor.Space, doc, version, extension);
-            await tx.Exec(
-                "INSERT INTO document_version(space,doc,id,sha256,object_key,provider,label,state,created_by,filename,content_type,size,upload,format) " +
-                "VALUES (@s,@d,@v,@h,@k,'local-volume',@l,'pending',@a,@f,@c,@z,@u,@m)",
-                ("s", actor.Space), ("d", doc), ("v", version), ("h", u.Sha), ("k", key), ("l", label), ("a", actor.Account),
-                ("f", u.Filename), ("c", u.ContentType), ("z", u.Size), ("u", upload), ("m", Uploads.Known[extension].Kind));
-            job = Guid.NewGuid();
-            await tx.Exec("INSERT INTO ingestion_job(space,id,doc,version,requested_by) VALUES (@s,@j,@d,@v,@a)",
-                ("s", actor.Space), ("j", job), ("d", doc), ("v", version), ("a", actor.Account));
-            // The object leaves quarantine only inside this transaction; the caller moves it back if commit fails.
-            var final = Path.Combine(options.Objects, key);
-            Directory.CreateDirectory(Path.GetDirectoryName(final)!);
-            File.Move(staged, final);
-            onMoved(final);
-        }
+        var registered = await RegisterVersion(tx, actor, u.Doc, u.Title, u.Filename, u.ContentType, u.Size, u.Sha, staged, options, onMoved,
+            upload, [Permission.DocumentsWrite]);
+        if (registered is null) return NotFound();
+        var (doc, version, label, job, outcome) = registered;
 
         var sameContentAs = await tx.Rows(
             "SELECT DISTINCT v.doc FROM document_version v WHERE v.sha256=@h AND v.doc<>@d AND v.state<>'rejected'",
@@ -269,6 +233,64 @@ static partial class SpaceEndpoints
         return Results.Json(reply, statusCode: Uploaded);
     }
 
+    /// <summary>
+    /// Shared by uploads and source imports: decides the outcome for a target document, and for a new
+    /// version inserts it with its ingestion job (the outbox) and moves the staged bytes into the
+    /// private objects. Returns null when the target document is not in the space.
+    /// </summary>
+    internal static async Task<Registered?> RegisterVersion(Tx tx, Actor actor, Guid? target, string title, string filename,
+        string contentType, long size, string sha, string staged, FolioOptions options, Action<string> onMoved, Guid? upload,
+        string[] jobPermissions)
+    {
+        Guid doc;
+        Guid version;
+        Guid? job = null;
+        string label;
+        var outcome = Import.Decide(target, false);
+        if (target is { } existing)
+        {
+            // Serializes concurrent imports into one document so equal bytes cannot race into two versions.
+            if (await tx.Row("SELECT 1 FROM document WHERE id=@d FOR UPDATE", r => r.GetInt32(0), ("d", existing)) == 0) return null;
+            var same = await tx.Row(
+                "SELECT v.id, v.label, (SELECT id FROM ingestion_job j WHERE j.space=v.space AND j.doc=v.doc AND j.version=v.id ORDER BY created_at DESC LIMIT 1) " +
+                "FROM document_version v WHERE v.doc=@d AND v.sha256=@h AND v.state<>'rejected'",
+                r => (Id: r.GetGuid(0), Label: r.StringOrNull(1) ?? "", Job: r.GuidOrNull(2)), ("d", existing), ("h", sha));
+            outcome = Import.Decide(existing, same.Id != Guid.Empty);
+            doc = existing;
+            (version, label, job) = outcome == UploadOutcome.ReuseVersion ? (same.Id, same.Label, same.Job) : (Guid.NewGuid(), "", null);
+        }
+        else
+        {
+            doc = Guid.NewGuid();
+            version = Guid.NewGuid();
+            label = "";
+            await tx.Exec("INSERT INTO document(space,id,title,created_by) VALUES (@s,@d,@t,@a)",
+                ("s", actor.Space), ("d", doc), ("t", title), ("a", actor.Account));
+        }
+
+        if (outcome != UploadOutcome.ReuseVersion)
+        {
+            var count = await tx.Row("SELECT count(*)::int FROM document_version WHERE doc=@d", r => r.GetInt32(0), ("d", doc));
+            label = Uploads.Label(count);
+            var extension = Uploads.Extension(filename);
+            var key = Uploads.ObjectKey(actor.Space, doc, version, extension);
+            await tx.Exec(
+                "INSERT INTO document_version(space,doc,id,sha256,object_key,provider,label,state,created_by,filename,content_type,size,upload,format) " +
+                "VALUES (@s,@d,@v,@h,@k,'local-volume',@l,'pending',@a,@f,@c,@z,@u,@m)",
+                ("s", actor.Space), ("d", doc), ("v", version), ("h", sha), ("k", key), ("l", label), ("a", actor.Account),
+                ("f", filename), ("c", contentType), ("z", size), ("u", upload), ("m", Uploads.Known[extension].Kind));
+            job = Guid.NewGuid();
+            await tx.Exec("INSERT INTO ingestion_job(space,id,doc,version,requested_by,permissions) VALUES (@s,@j,@d,@v,@a,@p)",
+                ("s", actor.Space), ("j", job), ("d", doc), ("v", version), ("a", actor.Account), ("p", jobPermissions));
+            // The object leaves quarantine only inside this transaction; the caller moves it back if commit fails.
+            var final = Path.Combine(options.Objects, key);
+            Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+            File.Move(staged, final);
+            onMoved(final);
+        }
+        return new Registered(doc, version, label, job, outcome);
+    }
+
     static Task<object?> JobRow(Tx tx, Guid job) => tx.Row<object?>(
         "SELECT j.id, j.doc, j.version, j.state, j.attempts, j.max_attempts, j.last_error, j.created_at, j.updated_at, j.finished_at, " +
         "v.label, v.state FROM ingestion_job j JOIN document_version v ON v.space=j.space AND v.doc=j.doc AND v.id=j.version WHERE j.id=@j",
@@ -280,6 +302,8 @@ static partial class SpaceEndpoints
         },
         ("j", job));
 }
+
+sealed record Registered(Guid Doc, Guid Version, string Label, Guid? Job, UploadOutcome Outcome);
 
 record UploadRequest(string? Filename, long? Size, string? ContentType, Guid? Document, string? Title);
 

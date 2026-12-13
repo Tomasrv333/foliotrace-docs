@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, File, HardDrive, X, ArrowUpRight, Upload, RotateCw } from "lucide-react";
+import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import } from "lucide-react";
 import { api, describe, jobError, putFile } from "./api";
+import ImportDialog from "./import";
+import { OriginIcon, originNote, type Connection, type Imported, type Origin, type Provenance, type SourceList } from "./sources";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("es", { day: "2-digit", month: "short" });
 import { useSession } from "./session";
@@ -14,6 +16,7 @@ type Doc = {
   updatedAt: string | null;
   versions: number;
   source: string;
+  origin: Origin;
   format: Format;
   latest: { version: string; label: string | null; state: string; job: string | null; jobState: string | null; error: string | null; format: Format };
 };
@@ -50,7 +53,7 @@ type Citation = {
   ocr?: boolean;
   confidence?: number;
 };
-type Hit = { citation: Citation; text: string; title: string; label: string; similarity: number };
+type Hit = { citation: Citation; text: string; title: string; label: string; similarity: number; origin: Origin };
 type Results = { query: string; insufficient: boolean; results: Hit[]; parameters: { revision: number; topK: number } };
 type Resolved = {
   citation: Citation;
@@ -61,6 +64,8 @@ type Resolved = {
   format: Format;
   view: string | null;
   pageSize: number[];
+  origin: Origin;
+  provenance: Provenance | null;
 };
 /** Where the evidence is: a page, or a sheet and range. */
 const place = (c: Citation) => (c.unit === "cell" && c.range ? c.range : `p. ${c.page}`);
@@ -79,10 +84,23 @@ export default function Library() {
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState("");
   const watching = useRef(new Map<string, string>());
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [source, setSource] = useState("");
+  const [importing, setImporting] = useState(false);
+  const canImport = can("sources.import");
+  const readSources = can("sources.read");
+  const usable = connections.filter((c) => c.canImport);
+
+  useEffect(() => {
+    if (!readSources) return;
+    api<SourceList>(`/spaces/${space.id}/sources`)
+      .then((d) => setConnections(d.connections))
+      .catch(() => setConnections([]));
+  }, [space.id, readSources]);
 
   const load = useCallback(async () => {
     try {
-      const list = await api<Doc[]>(`/spaces/${space.id}/documents`);
+      const list = await api<Doc[]>(`/spaces/${space.id}/documents${source ? `?source=${source}` : ""}`);
       setDocs(list);
       // Announce imports this person started once the worker finishes them.
       for (const doc of list) {
@@ -100,7 +118,7 @@ export default function Library() {
     } catch (e) {
       setError(describe(e));
     }
-  }, [space.id]);
+  }, [space.id, source]);
 
   useEffect(() => {
     load();
@@ -150,6 +168,36 @@ export default function Library() {
     }
   }
 
+  /** Announces what each import did and follows its job like an upload. */
+  function imported(results: { item: { name: string }; result?: Imported; error?: string }[]) {
+    const lines = results.map(({ item, result, error }) => {
+      if (error || !result) return `«${item.name}»: ${error}`;
+      if (result.reused) return `«${item.name}» no cambió en la fuente: sigue siendo la revisión ${result.label}.`;
+      if (result.job) watching.current.set(result.job, item.name);
+      return result.outcome === "new_version"
+        ? `«${item.name}» cambió en la fuente: se importó como ${result.label}. Procesando…`
+        : `«${item.name}» se importó como ${result.label}. Procesando…`;
+    });
+    setError("");
+    setNotice(lines.join(" "));
+    load();
+  }
+
+  async function reimport(doc: Doc) {
+    if (!doc.origin.connection || !doc.origin.item) return;
+    setNotice(`Reimportando «${doc.title}» desde ${doc.origin.name}…`);
+    try {
+      const result = await api<Imported>(`/spaces/${space.id}/sources/${doc.origin.connection}/imports`, {
+        method: "POST",
+        body: { request: crypto.randomUUID(), item: doc.origin.item },
+      });
+      imported([{ item: { name: doc.title }, result }]);
+    } catch (e) {
+      setNotice("");
+      setError(describe(e));
+    }
+  }
+
   async function retry(doc: Doc) {
     try {
       await api(`/spaces/${space.id}/jobs/${doc.latest.job}/retry`, { method: "POST" });
@@ -176,7 +224,7 @@ export default function Library() {
     if (!query.trim()) return setResults(null);
     setBusy(true);
     try {
-      setResults(await api<Results>(`/spaces/${space.id}/search?q=${encodeURIComponent(query.trim())}`));
+      setResults(await api<Results>(`/spaces/${space.id}/search?q=${encodeURIComponent(query.trim())}${source ? `&source=${source}` : ""}`));
       setError("");
     } catch (e) {
       setError(describe(e));
@@ -193,12 +241,20 @@ export default function Library() {
       <div className="heading">
         <h1>Biblioteca</h1>
         {docs && <span aria-live="polite">{docs.length}</span>}
-        {can("documents.write") && (
-          <button className="secondary upload" disabled={uploading} onClick={() => pick(null)}>
-            <Upload />
-            Subir archivo
-          </button>
-        )}
+        <span className="heading-actions">
+          {canImport && usable.length > 0 && (
+            <button className="secondary" onClick={() => setImporting(true)}>
+              <Import />
+              Importar
+            </button>
+          )}
+          {can("documents.write") && (
+            <button className="secondary upload" disabled={uploading} onClick={() => pick(null)}>
+              <Upload />
+              Subir archivo
+            </button>
+          )}
+        </span>
         <input
           ref={picker}
           type="file"
@@ -227,6 +283,25 @@ export default function Library() {
         <button className="secondary" disabled={busy}>
           Buscar
         </button>
+        {connections.length > 0 && (
+          <select
+            className="field origin-filter"
+            aria-label="Fuente"
+            value={source}
+            onChange={(e) => {
+              setSource(e.target.value);
+              setResults(null);
+            }}
+          >
+            <option value="">Todas las fuentes</option>
+            <option value="library">Biblioteca propia</option>
+            {connections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.alias}
+              </option>
+            ))}
+          </select>
+        )}
       </form>
       {error && (
         <p role="alert" className="error">
@@ -239,7 +314,7 @@ export default function Library() {
       {results && (
         <div className="evidence" role="region" aria-label="Evidencia encontrada">
           <h2>
-            Evidencia en {space.name}
+            Evidencia en {source ? (source === "library" ? "Biblioteca propia" : connections.find((c) => c.id === source)?.alias) : space.name}
             <small>
               {results.results.length} de {results.parameters.topK} fragmentos · parámetros rev.{" "}
               {results.parameters.revision}
@@ -262,6 +337,9 @@ export default function Library() {
                         {hit.title} · {hit.label} · {place(hit.citation)}
                       </b>
                       <span className="quote">{hit.text}</span>
+                      <small className="hit-origin">
+                        <OriginIcon kind={hit.origin.kind} /> {hit.origin.name}
+                      </small>
                     </span>
                   </button>
                 </li>
@@ -300,14 +378,34 @@ export default function Library() {
               </span>
             </span>
             <span className="source">
-              <HardDrive />
-              {doc.source}
+              <OriginIcon kind={doc.origin.kind} />
+              <span>
+                {doc.source}
+                {originNote(doc.origin) && <small className="origin-note">{originNote(doc.origin)}</small>}
+              </span>
             </span>
             <span className="date">
               {doc.updatedAt ? day(doc.updatedAt) : "—"}
             </span>
           </a>
-          {can("documents.write") &&
+          {doc.origin.kind !== "library" ? (
+            canImport &&
+            (doc.latest.state === "error" && doc.latest.job ? (
+              <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} title="Reintentar" onClick={() => retry(doc)}>
+                <RotateCw />
+              </button>
+            ) : (
+              <button
+                className="row-action"
+                aria-label={`Reimportar ${doc.title} desde ${doc.origin.name}`}
+                title={doc.origin.connectionState === "active" ? `Reimportar desde ${doc.origin.name}` : originNote(doc.origin) ?? ""}
+                disabled={doc.origin.connectionState !== "active"}
+                onClick={() => reimport(doc)}
+              >
+                <RefreshCw />
+              </button>
+            ))
+          ) : can("documents.write") &&
             (doc.latest.state === "error" && doc.latest.job ? (
               <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} title="Reintentar" onClick={() => retry(doc)}>
                 <RotateCw />
@@ -325,7 +423,11 @@ export default function Library() {
             ))}
         </div>
       ))}
-      {docs && !docs.length && (
+      {importing && (
+        <ImportDialog spaceId={space.id} spaceName={space.name} connections={usable} close={() => setImporting(false)} done={imported} />
+      )}
+      {docs && !docs.length && source && <p role="status">Ningún documento de esta fuente.</p>}
+      {docs && !docs.length && !source && (
         <p role="status">
           Este espacio todavía no tiene documentos.
           {can("documents.write") ? " Sube un PDF, DOCX, XLSX o una imagen para empezar." : ""}
@@ -368,10 +470,18 @@ function CitationDialog({ spaceId, hit, index, close }: { spaceId: string; hit: 
         </button>
       </div>
       <div className="paper">
-        <small>Biblioteca propia · {hit.label}</small>
+        <small>
+          {(resolved?.origin ?? hit.origin).name} · {hit.label}
+          {resolved?.provenance?.revision ? ` · revisión de origen ${resolved.provenance.revision}` : ""}
+        </small>
         <h2 id="citation-title">{hit.title}</h2>
         {error && <p role="alert">{error}</p>}
         {resolved && <Evidence resolved={resolved} index={index} />}
+        {resolved?.provenance?.link && (
+          <a className="open-file" href={resolved.provenance.link} target="_blank" rel="noopener noreferrer">
+            Abrir el original en {resolved.provenance.provider === "google-drive" ? "Google Drive" : resolved.origin.name} <ArrowUpRight />
+          </a>
+        )}
       </div>
     </dialog>
   );

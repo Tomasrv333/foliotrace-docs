@@ -47,7 +47,7 @@ class Jobs(unittest.TestCase):
         self.other.close()
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def enqueue(self, data: bytes, doc=None, ext="pdf") -> dict:
+    def enqueue(self, data: bytes, doc=None, ext="pdf", permissions=None) -> dict:
         """What the API's upload completion commits: pending version, object and job."""
         doc = doc or str(uuid.uuid4())
         version, job = str(uuid.uuid4()), str(uuid.uuid4())
@@ -62,9 +62,9 @@ class Jobs(unittest.TestCase):
         c.execute("INSERT INTO document_version(space,doc,id,sha256,object_key,provider,label,state) "
                   "VALUES (%s,%s,%s,%s,%s,'local-volume','v1','pending')",
                   (self.space, doc, version, hashlib.sha256(data).hexdigest(), key))
-        c.execute("INSERT INTO ingestion_job(space,id,doc,version,requested_by,run_after) "
-                  "VALUES (%s,%s,%s,%s,%s,now()+interval '9 hours')",
-                  (self.space, job, doc, version, self.account))
+        c.execute("INSERT INTO ingestion_job(space,id,doc,version,requested_by,run_after,permissions) "
+                  "VALUES (%s,%s,%s,%s,%s,now()+interval '9 hours',%s)",
+                  (self.space, job, doc, version, self.account, permissions or ["documents.write"]))
         return {"doc": doc, "version": version, "job": job, "path": path}
 
     def run_next(self, worker="w1", hook=None):
@@ -120,6 +120,22 @@ class Jobs(unittest.TestCase):
         self.assertEqual(outcome, "revoked")
         self.assertEqual(self.state(ids)["version"], "rejected")
         self.assertEqual(self.audit("ingestion.revoked")[0]["stage"], "before_extraction")
+
+    def test_every_listed_permission_is_rechecked(self):
+        """H2.3: a source import lists documents.write and sources.import; the requester needs all of them."""
+        self.conn.execute("INSERT INTO role_permission VALUES ('editor','sources.import') ON CONFLICT DO NOTHING")
+        ok = self.enqueue((EVALS / "v1.pdf").read_bytes(), permissions=["documents.write", "sources.import"])
+        job, outcome = self.run_next()
+        self.assertEqual(job.permissions, ("documents.write", "sources.import"))
+        self.assertEqual(outcome, "done")
+        # A permission no role holds stands for one withdrawn from the requester's role.
+        missing = self.enqueue((EVALS / "v2.pdf").read_bytes(), permissions=["documents.write", "sources.never"])
+        _, outcome = self.run_next()
+        self.assertEqual(outcome, "revoked")
+        self.assertEqual(self.state(missing)["version"], "rejected")
+        self.assertEqual(self.state(ok)["version"], "ready")
+        [detail] = self.audit("ingestion.revoked")
+        self.assertEqual(detail["permissions"], ["documents.write", "sources.never"])
 
     def test_transient_failures_retry_then_give_up(self):
         ids = self.enqueue((EVALS / "v1.pdf").read_bytes())

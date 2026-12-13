@@ -56,6 +56,7 @@ static partial class SpaceEndpoints
         MapCatalogs(s);
         MapParameters(s);
         MapLibrary(s);
+        MapSources(s);
         s.MapGet("/audit", (HttpContext http, Db db, int? limit) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT e.id, e.at, e.actor, a.email, e.action, e.target, e.detail::text FROM audit_event e " +
             "LEFT JOIN account a ON a.id=e.actor ORDER BY e.id DESC LIMIT @l",
@@ -304,34 +305,39 @@ static partial class SpaceEndpoints
 
         // Rows show the active (ready) revision and the state of the latest one, so an import in
         // progress or failed is visible. Documents whose only version was rejected are hidden.
-        s.MapGet("/documents", (HttpContext http, Db db) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
+        s.MapGet("/documents", (HttpContext http, Db db, string? source) =>
+        {
+            if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Task.FromResult(Invalid("invalid_source"));
+            return db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT d.id, d.title, d.active_version, av.label, av.created_at, " +
             "(SELECT count(*)::int FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected'), " +
-            "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error, coalesce(av.format, lv.format), lv.format " +
-            "FROM document d LEFT JOIN document_version av ON av.space=d.space AND av.doc=d.id AND av.id=d.active_version " +
+            "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error, coalesce(av.format, lv.format), lv.format, " +
+            OriginColumns + " FROM document d LEFT JOIN document_version av ON av.space=d.space AND av.doc=d.id AND av.id=d.active_version " +
             "LEFT JOIN LATERAL (SELECT id, label, state, created_at, format FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
             "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
             "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
-            "ORDER BY j.created_at DESC LIMIT 1) lj ON true WHERE lv.id IS NOT NULL ORDER BY d.title, d.id",
+            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL " + OriginFilter + " ORDER BY d.title, d.id",
             r => new
             {
                 id = r.GetGuid(0), title = r.GetString(1), activeVersion = r.GuidOrNull(2), label = r.StringOrNull(3),
-                updatedAt = r.TimeOrNull(4) ?? r.TimeOrNull(9), versions = r.GetInt32(5), source = "Biblioteca propia",
-                format = r.GetString(13),
+                updatedAt = r.TimeOrNull(4) ?? r.TimeOrNull(9), versions = r.GetInt32(5), source = r.StringOrNull(OriginAt + 2) ?? "Biblioteca propia",
+                format = r.GetString(13), origin = Origin(r, OriginAt),
                 latest = new
                 {
                     version = r.GetGuid(6), label = r.StringOrNull(7), state = r.GetString(8),
                     job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12), format = r.GetString(14),
                 },
-            }))))
+            }, ("src", source))));
+        })
             .Require(Permission.DocumentsRead);
 
         // Retrieval runs only after the permission filter, inside an RLS transaction for this space,
         // and the SQL names the space again. Three independent layers keep fragments in their space.
-        s.MapGet("/search", (HttpContext http, Db db, IEmbedder embedder, string? q) =>
+        s.MapGet("/search", (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
         {
             var actor = http.Actor();
             if (q is null || q.Trim().Length is 0 or > 500) return Task.FromResult(Invalid("invalid_query"));
+            if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Task.FromResult(Invalid("invalid_source"));
             return db.Space(actor.Space, async tx =>
             {
                 var (revision, settings) = await ActiveSettings(tx);
@@ -340,20 +346,21 @@ static partial class SpaceEndpoints
                 var tokens = LexicalHashEmbedder.Tokens(q);
                 var vector = "[" + string.Join(",", embedder.Embed(q).Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
                 var hits = tokens.Count == 0 ? [] : await tx.Rows(
-                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector) " +
-                    "FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
-                    "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    "WHERE f.space=@s AND f.model=@m AND v.state='ready' ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
+                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
+                    OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
+                    "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " + OriginJoin +
+                    " WHERE f.space=@s AND f.model=@m AND v.state='ready' " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
                     r => new
                     {
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
                         text = r.GetString(6), title = r.GetString(7), label = r.StringOrNull(8), similarity = Math.Round(r.GetDouble(9), 4),
+                        origin = Origin(r, 10),
                     },
-                    ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("k", topK));
+                    ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("k", topK), ("src", source));
                 var results = hits.Where(h => h.similarity >= minSimilarity).ToList();
                 return Results.Ok(new
                 {
-                    query = q, scope = "space", parameters = new { revision, topK, minSimilarity },
+                    query = q, scope = source is null ? "space" : "source", source, parameters = new { revision, topK, minSimilarity },
                     insufficient = results.Count == 0, results,
                 });
             });
@@ -363,14 +370,18 @@ static partial class SpaceEndpoints
             db.Space(http.Actor().Space, async tx =>
             {
                 var row = await tx.Row(
-                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, v.format FROM fragment f " +
+                    "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, v.format, " + OriginColumns + ", " +
+                    "(SELECT (i.result->'provenance')::text FROM source_import i WHERE i.space=f.space AND i.doc=f.doc AND i.version=f.version " +
+                    "ORDER BY i.created_at LIMIT 1) FROM fragment f " +
                     "JOIN document d ON d.space=f.space AND d.id=f.doc JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    "WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f",
+                    OriginJoin + " WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f",
                     r => new
                     {
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
                         pageSize = JsonNode.Parse(r.GetString(5))!["pageSize"], text = r.GetString(6), title = r.GetString(7),
-                        label = r.StringOrNull(8), format = r.GetString(9),
+                        label = r.StringOrNull(8), format = r.GetString(9), origin = Origin(r, 10),
+                        // Provenance of the cited version (null for the own library).
+                        provenance = r.StringOrNull(OriginColumnsCount + 10) is { } p ? JsonNode.Parse(p) : null,
                         file = $"/api/app/spaces/{r.GetGuid(0)}/documents/{r.GetGuid(1)}/versions/{r.GetGuid(2)}/file",
                         // What a person opens to see the region: the PDF, the DOCX rendition or the image page.
                         // A sheet has no view; its cells travel in the citation.
@@ -430,6 +441,19 @@ static partial class SpaceEndpoints
             })).Require(Permission.DocumentsRead);
     }
 
+    // Origin of a document: the source item and connection it was imported from, or the own library.
+    const string OriginColumns = "si.connection, sc.provider, sc.alias, sc.state, si.availability, si.link, si.last_imported_at, si.external_id";
+    const int OriginColumnsCount = 8;
+    const int OriginAt = 15;
+    const string OriginJoin = "LEFT JOIN source_item si ON si.space=d.space AND si.doc=d.id " +
+                              "LEFT JOIN source_connection sc ON sc.space=si.space AND sc.id=si.connection ";
+    const string OriginFilter = "AND (@src::text IS NULL OR (@src::text='library' AND si.doc IS NULL) OR si.connection::text=@src::text) ";
+
+    static DocumentOrigin Origin(Npgsql.NpgsqlDataReader r, int at) => r.IsDBNull(at)
+        ? new DocumentOrigin("library", null, null, "Biblioteca propia", null, null, null, null, null)
+        : new DocumentOrigin(r.GetString(at + 1), r.GetGuid(at), r.GetString(at + 1), r.GetString(at + 2), r.GetString(at + 3),
+            r.GetString(at + 4), r.StringOrNull(at + 5), r.TimeOrNull(at + 6), r.GetString(at + 7));
+
     /// <summary>Full path of a stored object if it is inside the objects folder and exists.</summary>
     static string? Served(FolioOptions options, string key)
     {
@@ -473,6 +497,13 @@ static partial class SpaceEndpoints
 
     static readonly string[] CitationAnchors = ["unit", "source", "kind", "sheet", "range", "cells", "formulas", "table", "ocr", "confidence", "continues", "approximate"];
 }
+
+/// <summary>
+/// Where a document comes from. Connection state and item availability tell whether the original is
+/// still reachable; the copy in the library stays usable either way.
+/// </summary>
+sealed record DocumentOrigin(string Kind, Guid? Connection, string? Provider, string Name, string? ConnectionState,
+    string? Availability, string? Link, DateTimeOffset? ImportedAt, string? Item);
 
 record RoleRequest(string? Role);
 record InviteRequest(string? Email, string? Role, double? Days);
