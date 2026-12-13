@@ -44,6 +44,7 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 import psycopg
+from psycopg import sql
 
 from . import jobs, retrieval
 from .embed import HttpEmbedder, LexicalHashEmbedder, embed_many, embed_query
@@ -214,6 +215,7 @@ class Searcher:
             if hnsw.get("force"):
                 # The planner prefers a sequential scan on small tables; measure the index anyway.
                 self.conn.execute("SET enable_seqscan = off")
+                self.conn.execute("SET enable_sort = off")
             if hnsw.get("iterative"):
                 self.conn.execute("SET hnsw.iterative_scan = relaxed_order")
 
@@ -311,12 +313,13 @@ def overlap(exact: dict, results, k=10) -> float:
     return round(statistics.fmean(shares), 4) if shares else None
 
 
-def build_hnsw(conn, dims) -> dict:
+def build_hnsw(conn, dims, model) -> dict:
+    """One partial index per embedding model: an HNSW index needs a fixed number of dimensions."""
     conn.execute("DROP INDEX IF EXISTS scale_hnsw")
     mem = conn.execute("SHOW maintenance_work_mem").fetchone()[0]
     t = time.perf_counter()
-    conn.execute(f"CREATE INDEX scale_hnsw ON fragment USING hnsw ((embedding::vector({dims})) vector_cosine_ops) "
-                 f"WITH (m = 16, ef_construction = 64) WHERE space = '{SPACE}'")
+    conn.execute(sql.SQL("CREATE INDEX scale_hnsw ON fragment USING hnsw ((embedding::vector({})) vector_cosine_ops) "
+                         "WITH (m = 16, ef_construction = 64) WHERE model = {}").format(sql.Literal(int(dims)), sql.Literal(model)))
     build = time.perf_counter() - t
     conn.execute("ANALYZE fragment")
     size = conn.execute("SELECT pg_relation_size('scale_hnsw')").fetchone()[0]
@@ -351,7 +354,7 @@ def hnsw_sweep(a, queries, embedder, dims, exact, sample) -> list[dict]:
 def phase_hnsw(a, report, embedder, dims, queries):
     with psycopg.connect(a.dsn, autocommit=True) as conn:
         pgv = conn.execute("SELECT extversion FROM pg_extension WHERE extname='vector'").fetchone()[0]
-        report["hnsw"] = dict(pgvector=pgv, **build_hnsw(conn, dims))
+        report["hnsw"] = dict(pgvector=pgv, **build_hnsw(conn, dims, embedder.name))
         try:
             report["hnsw"]["runs"] = hnsw_sweep(a, queries, embedder, dims, report["_exact"], a.hnsw_sample)
         finally:
@@ -392,7 +395,7 @@ def phase_x10(a, report, embedder, dims, queries):
         report["x10"]["exact"] = exact
         ref = {q["id"]: [h["fragment"] for h in hits[:10]] for q, _, hits, _ in results}
         with psycopg.connect(a.dsn, autocommit=True) as conn:
-            report["x10"]["hnsw"] = build_hnsw(conn, dims)
+            report["x10"]["hnsw"] = build_hnsw(conn, dims, embedder.name)
             try:
                 report["x10"]["hnsw"]["runs"] = hnsw_sweep(a, sample, embedder, dims, ref, a.hnsw_sample)
             finally:
