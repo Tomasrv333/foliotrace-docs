@@ -128,6 +128,48 @@ public class EmbeddingTests
     }
 }
 
+[CollectionDefinition("calibration", DisableParallelization = true)]
+public class CalibrationCollection;
+
+[Collection("calibration")]
+public class EmbeddingModelTests
+{
+    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
+    [Fact]
+    public void Calibration_matches_the_frozen_thresholds_and_the_worker_prompts()
+    {
+        var frozen = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(Repo(), "evals/h3/umbrales.json")))!;
+        var worker = File.ReadAllText(Path.Combine(Repo(), "workers/ingestion/folio/embed.py"));
+        foreach (var model in EmbeddingModels.Known.Values)
+        {
+            Assert.Equal(frozen["embedders"]![model.Name]!["vector"]!["min_similarity"]!.GetValue<double>(), model.MinSimilarity);
+            Assert.Contains($"\"{model.Name}\": dict(", worker);
+            Assert.Contains($"query=\"{model.QueryPrompt.Replace("\n", "\\n")}\"", worker);
+            Assert.Contains($"document=\"{model.DocumentPrompt}\"", worker);
+        }
+        Assert.Contains(frozen["selected"]!["embedder"]!.GetValue<string>(), EmbeddingModels.Known.Keys);
+    }
+
+    [Fact]
+    public void A_calibrated_default_applies_until_a_space_publishes_its_own()
+    {
+        Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(0.5305));
+        try
+        {
+            Assert.Equal(0.5305, Parameters.Number(Parameters.Defaults()["retrieval.minSimilarity"]!));
+            var (own, _) = Parameters.Validate(new System.Text.Json.Nodes.JsonObject { ["retrieval.minSimilarity"] = 0.6 });
+            Assert.Equal(0.6, Parameters.Number(own["retrieval.minSimilarity"]!));
+            Assert.Throws<ArgumentException>(() => Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(2.0)));
+        }
+        finally
+        {
+            Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(0.35));
+        }
+    }
+}
+
 public class UploadTests
 {
     const long Max = 25 * Uploads.MegaByte;

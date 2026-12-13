@@ -33,7 +33,7 @@ from pathlib import Path
 import psycopg
 
 from . import formats, sandbox
-from .embed import Embedder, LexicalHashEmbedder
+from .embed import Embedder, LexicalHashEmbedder, embed_many, from_env
 from .store import Objects, fragment_id, vector_literal
 
 PIPELINE = "h2.2"
@@ -301,7 +301,7 @@ def process(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, h
         workdir = Path(tempfile.mkdtemp(prefix="folio-job-"))
         try:
             result = parse(path, workdir)
-            vectors = [embedder.embed(b["text"]) for b in result["blocks"]]
+            vectors = embed_many(embedder, [b["text"] for b in result["blocks"]])
             if hook:
                 hook("parsed", job)
             return publish(conn, objects, embedder, job, worker, result, vectors, workdir)
@@ -330,7 +330,7 @@ def sweep_uploads(conn, objects: Objects) -> int:
 
 
 def run(dsn: str, root, *, once: bool = False, poll: float = 1.0, embedder: Embedder | None = None) -> dict:
-    objects, embedder, worker = Objects(root), embedder or LexicalHashEmbedder(), worker_name()
+    objects, embedder, worker = Objects(root), embedder or from_env(), worker_name()
     outcomes: dict[str, int] = {}
     last_sweep = 0.0
     while True:

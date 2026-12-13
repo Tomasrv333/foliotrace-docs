@@ -333,18 +333,29 @@ static partial class SpaceEndpoints
 
         // Retrieval runs only after the permission filter, inside an RLS transaction for this space,
         // and the SQL names the space again. Three independent layers keep fragments in their space.
-        s.MapGet("/search", (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
+        // H3: exact vector search with the configured model (chosen in evals/h3/umbrales.json), at
+        // most two fragments per page so one page cannot fill the evidence budget.
+        s.MapGet("/search", async (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
         {
             var actor = http.Actor();
-            if (q is null || q.Trim().Length is 0 or > 500) return Task.FromResult(Invalid("invalid_query"));
-            if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Task.FromResult(Invalid("invalid_source"));
-            return db.Space(actor.Space, async tx =>
+            if (q is null || q.Trim().Length is 0 or > 500) return Invalid("invalid_query");
+            if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Invalid("invalid_source");
+            var tokens = LexicalHashEmbedder.Tokens(q);
+            float[] embedded;
+            try
+            {
+                embedded = tokens.Count == 0 ? [] : await embedder.EmbedQueryAsync(q, http.RequestAborted);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !http.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Json(new { error = "embedder_unavailable" }, statusCode: 503);
+            }
+            return await db.Space(actor.Space, async tx =>
             {
                 var (revision, settings) = await ActiveSettings(tx);
                 var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
                 var minSimilarity = Parameters.Number(settings["retrieval.minSimilarity"]!);
-                var tokens = LexicalHashEmbedder.Tokens(q);
-                var vector = "[" + string.Join(",", embedder.Embed(q).Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
+                var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
                 var hits = tokens.Count == 0 ? [] : await tx.Rows(
                     "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
                     OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
@@ -352,15 +363,22 @@ static partial class SpaceEndpoints
                     " WHERE f.space=@s AND f.model=@m AND v.state='ready' " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
                     r => new
                     {
-                        citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
-                        text = r.GetString(6), title = r.GetString(7), label = r.StringOrNull(8), similarity = Math.Round(r.GetDouble(9), 4),
-                        origin = Origin(r, 10),
+                        page = (r.GetGuid(1), r.GetGuid(2), r.GetInt32(4)),
+                        hit = new
+                        {
+                            citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
+                            text = r.GetString(6), title = r.GetString(7), label = r.StringOrNull(8), similarity = Math.Round(r.GetDouble(9), 4),
+                            origin = Origin(r, 10),
+                        },
                     },
-                    ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("k", topK), ("src", source));
-                var results = hits.Where(h => h.similarity >= minSimilarity).ToList();
+                    ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("k", topK * 3), ("src", source));
+                var results = hits.Where(h => h.hit.similarity >= minSimilarity)
+                    .GroupBy(h => h.page).SelectMany(g => g.Take(2)).Select(h => h.hit)
+                    .OrderByDescending(h => h.similarity).Take(topK).ToList();
                 return Results.Ok(new
                 {
-                    query = q, scope = source is null ? "space" : "source", source, parameters = new { revision, topK, minSimilarity },
+                    query = q, scope = source is null ? "space" : "source", source,
+                    parameters = new { revision, topK, minSimilarity, embedder = embedder.Name, method = "vector" },
                     insufficient = results.Count == 0, results,
                 });
             });

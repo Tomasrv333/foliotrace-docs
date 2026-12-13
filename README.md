@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. H2.2 añade formatos: OCR para PDF escaneados e imágenes (PNG, JPEG, TIFF), DOCX con una vista fija renderizada y versionada, y XLSX con hojas, tablas, rangos y fórmulas. H2.3 añade fuentes externas: Google Drive con Picker (simulado en desarrollo) y carpetas locales de solo lectura, cada una como conexión administrable del espacio, con importación idempotente, reimportación por versión y procedencia verificable. H3 mide la búsqueda: compara búsqueda léxica, vectorial e híbrida con modelos de embeddings reales sobre un corpus etiquetado. Con lo medido elige la búsqueda vectorial con EmbeddingGemma 300M, servida localmente con llama.cpp. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
@@ -119,6 +119,32 @@ infra/drive-dev.mjs es un Google Drive simulado para desarrollo y CI (puerto 509
 6. En Fuentes, crear una conexión de Google Drive y pulsar Autorizar. La web cargará Google Picker real desde `apis.google.com`.
 
 apps/api/e2e/h23.mjs es la validación de salida de H2.3 y de H2: tres orígenes en una biblioteca, administración por rol, consentimiento separado, `drive.file`, idempotencia, reimportación por versión, seguridad de la carpeta, fallo, revocación y desconexión de una fuente sin afectar a las demás, revocación durante la importación y aislamiento entre empresas. Necesita el simulador, las dos carpetas (`FOLIO_LOCAL_ROOT`, por defecto var/carpeta, y `FOLIO_ARCHIVE_ROOT`, var/archivo) y el worker de Compose. Escribe out/h23.json.
+
+## Búsqueda y RAG (H3)
+
+La búsqueda de la biblioteca usa un modelo de embeddings real cuando se configura. Sin configurarlo sigue el doble léxico determinista, que usan el desarrollo sin modelo y las pruebas de H0.1 a H2.3. El modelo elegido es EmbeddingGemma 300M (GGUF de Docker Hub, digest fijado en infra/embed/models.json). Corre en el servicio `embed` de Compose (llama.cpp en CPU, perfil `embed`).
+
+~~~sh
+python3 infra/embed/pull.py                         # descarga y verifica el GGUF en var/models
+export FOLIO_EMBED_URL=http://embed:8080 FOLIO_EMBED_MODEL=embeddinggemma-300m-q8_0           # worker
+export Folio__Embedder__Url=http://127.0.0.1:8090 Folio__Embedder__Model=embeddinggemma-300m-q8_0  # API
+docker compose --profile embed up -d --wait --build
+for m in infra/0*.sql; do docker compose exec -T db psql -U postgres -d folio -v ON_ERROR_STOP=1 < "$m"; done
+dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080
+~~~
+
+El worker y la API deben usar el mismo modelo. Cada fragmento guarda el modelo con el que se indexó y la búsqueda solo compara fragmentos de ese modelo, así que cambiar de modelo exige volver a importar. El piso de similitud calibrado del modelo (0,5305) es el valor por defecto de `retrieval.minSimilarity`.
+
+Evaluación (corpus en evals/h3, generado con `python evals/h3/corpus.py --generate` y verificado sin argumentos):
+
+~~~sh
+docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.bench --evals /evals --out /out \
+  --split reserva --thresholds /evals/h3/umbrales.json --lexical-double \
+  --embedder embeddinggemma-300m-q8_0=http://embed:8080 --expect /evals/runs/h3-reserva.json
+node apps/api/e2e/h3.mjs
+~~~
+
+`--split ajuste --tune` recalcula los umbrales (out/h3-umbrales.json). Solo se usa en ajuste: los umbrales se congelan en evals/h3/umbrales.json antes de evaluar reserva. Para comparar otros modelos, descargarlos con `pull.py --model <nombre>`, levantar un servidor por modelo con la imagen de infra/embed y pasar un `--embedder nombre=url` por cada uno. apps/api/e2e/h3.mjs valida por la API la paráfrasis con el piso calibrado, la cita de la página girada, la evidencia ausente, las citas tras una nueva revisión y el máximo de dos fragmentos por página. Escribe out/h3-e2e.json. Ver docs/adr/007-busqueda-rag-h3.md con la comparación, la decisión y el costo.
 
 ## Ensayo H0.1
 

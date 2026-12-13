@@ -39,6 +39,10 @@ jobs:
       - run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24) FOLIO_WORKER_USER=$(id -u):$(id -g)
           export Folio__Sources__Key=$(openssl rand -base64 32)
+          # The H3 step restarts Compose and the API with the same database and key.
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          echo "Folio__Sources__Key=$Folio__Sources__Key" >> "$GITHUB_ENV"
           mkdir -p "$FOLIO_OBJECTS_DIR" out var/carpeta var/archivo
           node infra/oidc-dev.mjs &
           node infra/drive-dev.mjs &
@@ -76,8 +80,33 @@ jobs:
           npm test
       - name: H0.1 viewer
         run: node evals/viewer.mjs out
+      # H3: the real embedding model (pinned GGUF from Docker Hub, cached), the retrieval benchmark
+      # on the held-out set with the frozen thresholds and the API exit checks.
+      - uses: actions/cache@v4
+        with:
+          path: var/models
+          key: models-${{ hashFiles('infra/embed/models.json') }}
+      - name: H3
+        env:
+          FOLIO_EMBED_URL: http://embed:8080
+          FOLIO_EMBED_MODEL: embeddinggemma-300m-q8_0
+          Folio__Embedder__Url: http://127.0.0.1:8090
+          Folio__Embedder__Model: embeddinggemma-300m-q8_0
+        run: |
+          python evals/h3/corpus.py
+          python infra/embed/pull.py
+          export FOLIO_WORKER_USER=$(id -u):$(id -g)
+          docker compose --profile embed up -d --wait --build
+          pkill -f "apps/api/Host" || true
+          sleep 2
+          dotnet run --project apps/api/Host --no-build --urls http://127.0.0.1:5080 &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5080/health
+          docker compose run --rm -v ./evals:/evals:ro -v ./out:/out worker python -m folio.bench --evals /evals --out /out \
+            --split reserva --thresholds /evals/h3/umbrales.json --lexical-double \
+            --embedder embeddinggemma-300m-q8_0=http://embed:8080 --expect /evals/runs/h3-reserva.json
+          node apps/api/e2e/h3.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h0.1-h1-h2
+          name: h0.1-h1-h2-h3
           path: out/

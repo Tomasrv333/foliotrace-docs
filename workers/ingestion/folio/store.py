@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 import psycopg
 
-from .embed import Embedder
+from .embed import Embedder, embed_many
 from .extract import PARAMS as EXTRACT_PARAMS, extract
 
 PIPELINE = "h0.1-native-pdf"
@@ -62,14 +62,15 @@ def ingest(conn: psycopg.Connection, objects: Objects, embedder: Embedder, *,
         conn.execute("INSERT INTO document_version(space,doc,id,sha256,object_key,provider,label) "
                      "VALUES (%s,%s,%s,%s,%s,'local-volume',%s)", (space, doc, version, sha, key, label))
         blocks = extract(objects.path(key))
-        for block in blocks:
+        vectors = embed_many(embedder, [block.text for block in blocks])
+        for block, vector in zip(blocks, vectors):
             location = {"page": block.page, "region": list(block.region), "pageSize": list(block.page_size),
                         "block": block.index}
             conn.execute(
                 "INSERT INTO fragment(space,doc,version,id,body,location,embedding,page,model,dims,pipeline,text_sha256) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s::vector,%s,%s,%s,%s,%s)",
                 (space, doc, version, fragment_id(version, block.page, block.index), block.text,
-                 json.dumps(location), vector_literal(embedder.embed(block.text)), block.page,
+                 json.dumps(location), vector_literal(vector), block.page,
                  embedder.name, embedder.dims, PIPELINE, hashlib.sha256(block.text.encode()).hexdigest()))
         conn.execute("UPDATE document SET active_version=%s WHERE space=%s AND id=%s", (version, space, doc))
     return {"version": version, "reused": False, "blocks": len(blocks), "sha256": sha,

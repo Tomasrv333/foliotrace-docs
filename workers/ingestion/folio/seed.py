@@ -14,7 +14,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 import psycopg
 
-from .embed import LexicalHashEmbedder
+from .embed import from_env
 from .store import Objects, ingest
 
 
@@ -25,7 +25,7 @@ def main(argv=None) -> int:
     parser.add_argument("--space", action="append", default=[])
     parser.add_argument("--extra")
     args = parser.parse_args(argv)
-    embedder, objects, report = LexicalHashEmbedder(), Objects(args.objects), {}
+    embedder, objects, report = from_env(), Objects(args.objects), {}
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         for space in args.space:
             for label, split in [("v1", "ajuste"), ("v2", "reserva")]:

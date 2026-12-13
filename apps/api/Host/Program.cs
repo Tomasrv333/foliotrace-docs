@@ -25,7 +25,19 @@ var connection = config.GetConnectionString("Folio") ?? new NpgsqlConnectionStri
 
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<IClock, SystemClock>();
-builder.Services.AddSingleton<IEmbedder>(new LexicalHashEmbedder());
+// H3: a real embedding model when Folio:Embedder:Url and :Model are set (the worker needs the
+// same model in FOLIO_EMBED_URL/FOLIO_EMBED_MODEL); otherwise the deterministic lexical double.
+var embedUrl = config["Folio:Embedder:Url"];
+var embedModel = config["Folio:Embedder:Model"];
+if (!string.IsNullOrEmpty(embedUrl) && !string.IsNullOrEmpty(embedModel))
+{
+    if (!EmbeddingModels.Known.TryGetValue(embedModel, out var model))
+        throw new InvalidOperationException($"Unknown embedding model {embedModel}");
+    var http = new HttpClient { BaseAddress = new Uri(embedUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(config.GetValue("Folio:Embedder:TimeoutSeconds", 30)) };
+    builder.Services.AddSingleton<IEmbedder>(new HttpEmbedder(http, model));
+    Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(model.MinSimilarity));
+}
+else builder.Services.AddSingleton<IEmbedder>(new LexicalHashEmbedder());
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connection));
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<Sessions>();
