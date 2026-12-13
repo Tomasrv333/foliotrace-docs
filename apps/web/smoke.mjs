@@ -81,6 +81,9 @@ try {
     const { context, page } = await signIn(1440, fixture.reader);
     const nav = page.locator("nav");
     await nav.getByRole("link", { name: "Biblioteca" }).waitFor();
+    await page.locator(".record").first().waitFor();
+    assert.equal(await page.getByRole("button", { name: "Subir PDF" }).count(), 0, "reader cannot upload");
+    assert.equal(await page.getByRole("button", { name: /nueva revisión/ }).count(), 0);
     for (const hidden of ["Miembros", "Parámetros", "Auditoría"])
       assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
     await page.goto(WEB + "/parametros");
@@ -100,6 +103,31 @@ try {
     await page.getByRole("heading", { name: "Sin espacios disponibles" }).waitFor();
     await context.close();
     console.log("OK cuenta sin invitación");
+  }
+  {
+    // H2.1: upload through the library, wait for the worker, then re-upload the same bytes.
+    const { context, page } = await signIn(1024, fixture.owner);
+    const notice = page.locator(".notice");
+    const bytes = Buffer.concat([readFileSync("../../evals/v2.pdf"), Buffer.from("\n% smoke\n")]);
+    const file = { name: "Reglamento de viajes.pdf", mimeType: "application/pdf", buffer: bytes };
+    await page.getByRole("button", { name: "Subir PDF" }).waitFor();
+    await page.locator('input[type="file"]').setInputFiles({ ...file, name: "notas.pdf", buffer: Buffer.from("no es un pdf") });
+    await page.getByRole("alert").getByText(/no es un PDF/).waitFor();
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await notice.getByText(/está lista como v1/).waitFor({ timeout: 60000 });
+    const row = page.locator(".record", { hasText: "Reglamento de viajes" });
+    await row.waitFor();
+    assert.equal(await row.locator(".state").count(), 0, "no state shown once ready");
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Subir nueva revisión de Reglamento de viajes" }).click(),
+    ]);
+    await chooser.setFiles(file);
+    await notice.getByText(/No se creó otra versión/).waitFor();
+    assert(await noOverflow(page));
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/biblioteca-carga.png` });
+    await context.close();
+    console.log("OK carga de PDF y reimportación sin duplicar");
   }
 } finally {
   await browser.close();

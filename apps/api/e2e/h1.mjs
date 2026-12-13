@@ -4,90 +4,12 @@
 //   node apps/api/e2e/h1.mjs
 // Writes out/h1.json (report) and out/h1-fixture.json (accounts for the web smoke test).
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { API, ORIGIN, SEED, PSQL, run, sha, Client, cli, invite, accept, checker } from "./lib.mjs";
 
-const API = process.env.FOLIO_API ?? "http://127.0.0.1:5080";
-const ORIGIN = process.env.FOLIO_ORIGIN ?? "http://127.0.0.1:3000";
-const CLI = process.env.FOLIO_CLI ?? "dotnet run --project apps/api/Host --no-build --";
-const SEED = process.env.FOLIO_SEED ??
-  "docker compose run --rm -v ./evals:/evals:ro worker python -m folio.seed --evals /evals";
-const PSQL = process.env.FOLIO_PSQL ?? "docker compose exec -T db psql -U postgres -d folio -At -v ON_ERROR_STOP=1";
-const run = (cmd) => execSync(cmd, { encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] });
-const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const report = { checks: [] };
-const check = async (name, fn) => {
-  await fn();
-  report.checks.push(name);
-  console.log("ok -", name);
-};
-
-/** A browser-like client with its own cookie jar. */
-class Client {
-  constructor(email) {
-    this.email = email;
-    this.jar = new Map();
-  }
-  cookieHeader() {
-    return [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ");
-  }
-  store(res) {
-    for (const line of res.headers.getSetCookie()) {
-      const [pair, ...attrs] = line.split(";");
-      const i = pair.indexOf("=");
-      const name = pair.slice(0, i).trim();
-      const value = pair.slice(i + 1);
-      const expired = attrs.some((a) => /expires=thu, 01 jan 1970/i.test(a.trim()));
-      if (expired || value === "") this.jar.delete(name);
-      else this.jar.set(name, value);
-      if (name === "folio_session") this.sessionAttrs = attrs.map((a) => a.trim().toLowerCase());
-    }
-  }
-  async raw(url, init = {}) {
-    const headers = { cookie: this.cookieHeader(), ...(init.headers ?? {}) };
-    const res = await fetch(url, { ...init, headers, redirect: "manual" });
-    this.store(res);
-    return res;
-  }
-  async call(method, path, body, { origin = ORIGIN } = {}) {
-    const headers = {};
-    if (origin) headers.origin = origin;
-    if (body !== undefined) headers["content-type"] = "application/json";
-    const res = await this.raw(API + "/api/app" + path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const type = res.headers.get("content-type") ?? "";
-    const data = type.includes("json") ? await res.json() : Buffer.from(await res.arrayBuffer());
-    return { status: res.status, data, headers: res.headers };
-  }
-  get(path) { return this.call("GET", path); }
-  async login() {
-    let res = await this.raw(`${API}/api/app/auth/login?returnUrl=%2F&login_hint=${encodeURIComponent(this.email)}`);
-    assert.equal(res.status, 302, "login challenge");
-    const authorize = new URL(res.headers.get("location"));
-    res = await fetch(authorize, { redirect: "manual" });
-    assert.equal(res.status, 302, "issuer redirect");
-    const callback = new URL(res.headers.get("location"));
-    assert.equal(callback.origin + callback.pathname, `${ORIGIN}/api/app/auth/callback`);
-    // The web server proxies this path to the API; call the API directly with the same path.
-    res = await this.raw(API + callback.pathname + callback.search);
-    assert.equal(res.status, 302, "callback");
-    assert.equal(res.headers.get("location"), "/");
-    assert(this.jar.has("folio_session"), "session cookie");
-    return authorize;
-  }
-}
-
-const cli = (args) => JSON.parse(run(`${CLI} invite ${args}`).trim().split("\n").at(-1));
-const invite = async (owner, space, email, role, extra = {}) => {
-  const r = await owner.call("POST", `/spaces/${space}/invitations`, { email, role, ...extra });
-  assert.equal(r.status, 201, JSON.stringify(r.data));
-  return r.data;
-};
-const accept = (client, token) => client.call("POST", "/invitations/accept", { token });
+const check = checker(report);
 
 const suffix = randomUUID().slice(0, 8);
 const mail = (name, domain) => `${name}.${suffix}@${domain}.example`;
@@ -166,7 +88,7 @@ await check("invitación de un solo uso, ligada al destinatario y con rotación 
 const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read"],
-  editor: ["catalogs.read", "documents.read"],
+  editor: ["catalogs.read", "documents.read", "documents.write"],
   reader: ["catalogs.read", "documents.read"],
 };
 const doc = `${sample.document}`;
@@ -188,9 +110,15 @@ const endpoints = [
   ["GET", "/search?q=plazo%20gastos", "documents.read", undefined, "/search"],
   ["GET", `/citations/${sample.fragment}?document=${doc}&version=${sample.version}`, "documents.read", undefined, "/citations/{fragment}"],
   ["GET", `/documents/${doc}/versions/${sample.version}/file`, "documents.read", undefined, "/documents/{document}/versions/{version}/file"],
+  ["GET", `/documents/${doc}/versions`, "documents.read", undefined, "/documents/{document}/versions"],
+  ["POST", "/uploads", "documents.write", { filename: "notas.txt", size: 10 }],
+  ["PUT", `/uploads/${randomUUID()}/content`, "documents.write", {}, "/uploads/{upload}/content"],
+  ["POST", `/uploads/${randomUUID()}/complete`, "documents.write", undefined, "/uploads/{upload}/complete"],
+  ["GET", `/jobs/${randomUUID()}`, "documents.read", undefined, "/jobs/{job}"],
+  ["POST", `/jobs/${randomUUID()}/retry`, "documents.write", undefined, "/jobs/{job}/retry"],
 ];
 
-await check("RBAC por endpoint: 17 rutas × 5 perfiles", async () => {
+await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {
   const contract = JSON.parse(readFileSync("contracts/openapi.json", "utf8")).paths;
   const documented = Object.entries(contract)
     .filter(([p]) => p.startsWith("/api/app/spaces/"))

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { Search, File, HardDrive, X, ArrowUpRight } from "lucide-react";
-import { api, describe } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Search, File, HardDrive, X, ArrowUpRight, Upload, RotateCw } from "lucide-react";
+import { api, describe, jobError, putFile } from "./api";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("es", { day: "2-digit", month: "short" });
 import { useSession } from "./session";
@@ -14,14 +14,19 @@ type Doc = {
   updatedAt: string | null;
   versions: number;
   source: string;
+  latest: { version: string; label: string | null; state: string; job: string | null; jobState: string | null; error: string | null };
 };
+type UploadSession = { upload: string; url: string; complete: string };
+type Uploaded = { document: string; version: string; label: string; job: string | null; reused: boolean };
+const working = (doc: Doc) => doc.latest.jobState === "pending" || doc.latest.jobState === "processing";
+const appPath = (url: string) => url.replace(/^\/api\/app/, "");
 type Citation = { workspace: string; document: string; version: string; fragment: string; page: number; region: number[] };
 type Hit = { citation: Citation; text: string; title: string; label: string; similarity: number };
 type Results = { query: string; insufficient: boolean; results: Hit[]; parameters: { revision: number; topK: number } };
 type Resolved = { citation: Citation; text: string; title: string; label: string; file: string };
 
 export default function Library() {
-  const { space } = useSession();
+  const { space, can } = useSession();
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -29,10 +34,92 @@ export default function Library() {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<{ hit: Hit; index: number; trigger: HTMLElement } | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [target, setTarget] = useState<Doc | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState("");
+  const watching = useRef(new Map<string, string>());
+
+  const load = useCallback(async () => {
+    try {
+      const list = await api<Doc[]>(`/spaces/${space.id}/documents`);
+      setDocs(list);
+      // Announce imports this person started once the worker finishes them.
+      for (const doc of list) {
+        const name = doc.latest.job && watching.current.get(doc.latest.job);
+        if (!name || working(doc)) continue;
+        watching.current.delete(doc.latest.job!);
+        setNotice(
+          doc.latest.state === "ready"
+            ? `«${name}» está lista como ${doc.latest.label}.`
+            : doc.latest.jobState === "revoked"
+              ? `La importación de «${name}» se canceló: se retiró el permiso.`
+              : `«${name}» no se pudo importar. ${jobError(doc.latest.error)}`,
+        );
+      }
+    } catch (e) {
+      setError(describe(e));
+    }
+  }, [space.id]);
 
   useEffect(() => {
-    api<Doc[]>(`/spaces/${space.id}/documents`).then(setDocs).catch((e) => setError(describe(e)));
-  }, [space.id]);
+    load();
+  }, [load]);
+  // While an import is in progress, refresh its state.
+  useEffect(() => {
+    if (!docs?.some(working)) return;
+    const timer = setTimeout(load, 1500);
+    return () => clearTimeout(timer);
+  }, [docs, load]);
+
+  function pick(doc: Doc | null) {
+    setTarget(doc);
+    picker.current?.click();
+  }
+
+  async function send(file: File) {
+    const into = target;
+    setUploading(true);
+    setError("");
+    setNotice(`Subiendo «${file.name}»…`);
+    try {
+      const session = await api<UploadSession>(`/spaces/${space.id}/uploads`, {
+        method: "POST",
+        body: {
+          filename: file.name,
+          size: file.size,
+          contentType: file.type === "application/pdf" ? file.type : undefined,
+          document: into?.id,
+        },
+      });
+      await putFile(session.url, file);
+      const done = await api<Uploaded>(appPath(session.complete), { method: "POST" });
+      if (done.reused) setNotice(`Ese archivo ya es la revisión ${done.label} de «${into?.title}». No se creó otra versión.`);
+      else {
+        if (done.job) watching.current.set(done.job, into?.title ?? file.name);
+        setNotice(`«${file.name}» se cargó como ${done.label}. Procesando…`);
+      }
+      await load();
+    } catch (e) {
+      setNotice("");
+      setError(describe(e));
+    } finally {
+      setUploading(false);
+      setTarget(null);
+      if (picker.current) picker.current.value = "";
+    }
+  }
+
+  async function retry(doc: Doc) {
+    try {
+      await api(`/spaces/${space.id}/jobs/${doc.latest.job}/retry`, { method: "POST" });
+      watching.current.set(doc.latest.job!, doc.title);
+      setNotice(`Reintentando «${doc.title}»…`);
+      await load();
+    } catch (e) {
+      setError(describe(e));
+    }
+  }
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "k" && !document.querySelector("dialog[open]")) {
@@ -66,6 +153,20 @@ export default function Library() {
       <div className="heading">
         <h1>Biblioteca</h1>
         {docs && <span aria-live="polite">{docs.length}</span>}
+        {can("documents.write") && (
+          <button className="secondary upload" disabled={uploading} onClick={() => pick(null)}>
+            <Upload />
+            Subir PDF
+          </button>
+        )}
+        <input
+          ref={picker}
+          type="file"
+          accept="application/pdf,.pdf"
+          hidden
+          aria-label={target ? `Nueva revisión de ${target.title}` : "Subir PDF"}
+          onChange={(e) => e.target.files?.[0] && send(e.target.files[0])}
+        />
       </div>
       <form className="tools" role="search" onSubmit={submit}>
         <label className="search">
@@ -92,6 +193,9 @@ export default function Library() {
           {error}
         </p>
       )}
+      <p role="status" className="notice" hidden={!notice}>
+        {notice}
+      </p>
       {results && (
         <div className="evidence" role="region" aria-label="Evidencia encontrada">
           <h2>
@@ -147,6 +251,12 @@ export default function Library() {
               <span>
                 {doc.title} <small>{doc.label}</small>
                 <small className="sr-only"> · {doc.versions} revisiones</small>
+                {working(doc) && <small className="state">Procesando {doc.latest.label}…</small>}
+                {doc.latest.state === "error" && (
+                  <small className="state error">
+                    Error en {doc.latest.label}: {jobError(doc.latest.error)}
+                  </small>
+                )}
               </span>
             </span>
             <span className="source">
@@ -157,10 +267,28 @@ export default function Library() {
               {doc.updatedAt ? day(doc.updatedAt) : "—"}
             </span>
           </a>
+          {can("documents.write") &&
+            (doc.latest.state === "error" && doc.latest.job ? (
+              <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} title="Reintentar" onClick={() => retry(doc)}>
+                <RotateCw />
+              </button>
+            ) : (
+              <button
+                className="row-action"
+                aria-label={`Subir nueva revisión de ${doc.title}`}
+                title="Nueva revisión"
+                disabled={uploading}
+                onClick={() => pick(doc)}
+              >
+                <Upload />
+              </button>
+            ))}
         </div>
       ))}
       {docs && !docs.length && (
-        <p role="status">Este espacio todavía no tiene documentos. La carga llega en H2.1.</p>
+        <p role="status">
+          Este espacio todavía no tiene documentos.{can("documents.write") ? " Sube un PDF para empezar." : ""}
+        </p>
       )}
       {open && (
         <CitationDialog

@@ -855,3 +855,32 @@ footer > button:hover {
     display: none;
   }
 }
+
+/* H2.1 uploads */
+.heading .upload {
+  margin-left: auto;
+}
+main p.notice[role="status"] {
+  margin: 0 0 12px;
+}
+.name .state {
+  display: block;
+  margin-top: 2px;
+  white-space: normal;
+}
+.name .state.error {
+  color: var(--accent);
+}
+.row-action {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  padding: 9px;
+  border-radius: var(--radius);
+  color: var(--soft);
+}
+.row-action:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--hover);
+}

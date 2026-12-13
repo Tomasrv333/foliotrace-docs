@@ -1,6 +1,6 @@
 # FolioTrace
 
-Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
+Gestor documental con citas verificables. H0 preparó la interfaz, la API y el corpus. H0.1 añadió un ensayo aislado en el worker: ingiere dos revisiones de un PDF ficticio, indexa sus bloques en pgvector y responde con una cita. H1 protege el flujo: inicio de sesión con Google, espacios privados por invitación, roles, Administración (Miembros, Catálogos, Parámetros y Auditoría) y una biblioteca que busca, cita y sirve archivos solo dentro del espacio autorizado. H2.1 añade la carga de PDF a la biblioteca propia: cuarentena privada, versiones, importación idempotente, trabajos con reintentos y revocación si se retira el permiso durante la importación. El chat del panel sigue siendo un ejemplo hasta H4. Usar exclusivamente datos ficticios.
 
 ## Arranque local
 
@@ -54,6 +54,7 @@ python infra/verify.py
 docker compose ps
 dotnet run --project apps/api/Tests
 node apps/api/e2e/h1.mjs
+node apps/api/e2e/h2.mjs
 cd apps/web
 npm audit
 npx playwright install chromium
@@ -63,6 +64,12 @@ npm test
 apps/api/e2e/h1.mjs es la validación de salida de H1. Crea dos empresas con el operador, siembra los mismos PDF con los mismos identificadores en ambas (python -m folio.seed en el worker) y comprueba inicio de sesión con PKCE, invitaciones de un solo uso, la matriz RBAC de 17 rutas por cinco perfiles contra el contrato, que búsqueda, citas y archivos no crucen espacios, RLS, parámetros, auditoría, revocación y verificación de origen. Escribe out/h1.json y out/h1-fixture.json, que usa npm test para recorrer la interfaz con un propietario, un lector y una cuenta sin invitación. Ver docs/adr/003-identidad-rbac-h1.md.
 
 Con Chromium instalado se puede omitir la descarga y ejecutar CHROMIUM=/usr/bin/chromium npm test. El flujo de GitHub Actions reproduce las pruebas en un entorno nuevo. El control de secretos es heurístico. Revisar el diff antes de publicar.
+
+## Biblioteca propia (H2.1)
+
+Un editor o propietario usa Subir PDF en la Biblioteca, o el icono de cada fila para añadir una revisión. La API guarda los bytes en `<FOLIO_OBJECTS_DIR>/.incoming`, comprueba tamaño y firma, y al completar registra la versión pendiente y su trabajo. El worker de Compose (`python server.py`) ejecuta los trabajos: analiza el PDF en un proceso con límites, publica los fragmentos y activa la versión. Para procesar la cola una vez sin el servicio: `docker compose run --rm worker python -m folio.jobs --once`. Subir los mismos bytes al mismo documento no crea otra versión. Un error queda visible en la fila y se puede reintentar.
+
+apps/api/e2e/h2.mjs es la validación de salida de H2.1: carga y publicación, la misma solicitud repetida y concurrente, bytes repetidos, validación de formato, tamaño y sesión, reintentos, revocación por baja y por cambio de rol con la importación pendiente (detiene y arranca el worker) y aislamiento por API y RLS. Escribe out/h2.json. Las pruebas del worker incluyen los casos con base de datos (revocación mientras se analiza, lease vencido, reintentos y barrido de cargas). Ver docs/adr/004-biblioteca-propia-h2.1.md.
 
 ## Ensayo H0.1
 

@@ -7,7 +7,7 @@ sealed record RequiredPermission(string Name);
 
 sealed record Actor(Guid Account, Guid Space, string Role);
 
-static class SpaceEndpoints
+static partial class SpaceEndpoints
 {
     /// <summary>
     /// Every space route declares one permission. The filter resolves the caller's membership in
@@ -300,13 +300,28 @@ static class SpaceEndpoints
 
     static void MapLibrary(RouteGroupBuilder s)
     {
+        MapUploads(s);
+
+        // Rows show the active (ready) revision and the state of the latest one, so an import in
+        // progress or failed is visible. Documents whose only version was rejected are hidden.
         s.MapGet("/documents", (HttpContext http, Db db) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
-            "SELECT d.id, d.title, d.active_version, v.label, v.created_at, (SELECT count(*)::int FROM document_version x WHERE x.doc=d.id) " +
-            "FROM document d LEFT JOIN document_version v ON v.doc=d.id AND v.id=d.active_version ORDER BY d.title, d.id",
+            "SELECT d.id, d.title, d.active_version, av.label, av.created_at, " +
+            "(SELECT count(*)::int FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected'), " +
+            "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error " +
+            "FROM document d LEFT JOIN document_version av ON av.space=d.space AND av.doc=d.id AND av.id=d.active_version " +
+            "LEFT JOIN LATERAL (SELECT id, label, state, created_at FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
+            "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
+            "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
+            "ORDER BY j.created_at DESC LIMIT 1) lj ON true WHERE lv.id IS NOT NULL ORDER BY d.title, d.id",
             r => new
             {
                 id = r.GetGuid(0), title = r.GetString(1), activeVersion = r.GuidOrNull(2), label = r.StringOrNull(3),
-                updatedAt = r.TimeOrNull(4), versions = r.GetInt32(5), source = "Biblioteca propia",
+                updatedAt = r.TimeOrNull(4) ?? r.TimeOrNull(9), versions = r.GetInt32(5), source = "Biblioteca propia",
+                latest = new
+                {
+                    version = r.GetGuid(6), label = r.StringOrNull(7), state = r.GetString(8),
+                    job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12),
+                },
             }))))
             .Require(Permission.DocumentsRead);
 
@@ -327,7 +342,7 @@ static class SpaceEndpoints
                     "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector) " +
                     "FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
                     "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    "WHERE f.space=@s AND f.model=@m ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
+                    "WHERE f.space=@s AND f.model=@m AND v.state='ready' ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
                     r => new
                     {
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
@@ -365,7 +380,7 @@ static class SpaceEndpoints
             (HttpContext http, Db db, FolioOptions options, Guid document, Guid version) =>
             db.Space(http.Actor().Space, async tx =>
             {
-                var row = await tx.Row("SELECT object_key, sha256 FROM document_version WHERE space=@s AND doc=@d AND id=@v",
+                var row = await tx.Row("SELECT object_key, sha256 FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
                     r => (Key: r.GetString(0), Sha: r.GetString(1)), ("s", http.Actor().Space), ("d", document), ("v", version));
                 if (row.Key is null) return NotFound();
                 var path = Path.GetFullPath(Path.Combine(options.Objects, row.Key));

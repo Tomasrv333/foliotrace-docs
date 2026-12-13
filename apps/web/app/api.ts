@@ -24,6 +24,19 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
+/** Raw upload of a file's bytes to the URL an upload session returned. */
+export async function putFile<T>(url: string, file: Blob): Promise<T> {
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: { "content-type": file.type || "application/pdf" },
+    body: file,
+    credentials: "same-origin",
+  });
+  const data = (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : null;
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? "error", data?.detail);
+  return data as T;
+}
+
 export const roleNames: Record<string, string> = {
   owner: "Propietario",
   admin: "Administrador",
@@ -48,6 +61,17 @@ export const errorText: Record<string, string> = {
   invitation_wrongrecipient: "La invitación es para otro correo. Entra con la cuenta invitada.",
   invitation_unverifiedemail: "Tu correo no está verificado por Google.",
   origin: "Solicitud rechazada por origen.",
+  invalid_filename: "El nombre del archivo no es válido.",
+  unsupported_format: "Por ahora la biblioteca acepta PDF. DOCX, XLSX e imágenes llegan en H2.2.",
+  invalid_size: "El archivo está vacío.",
+  too_large: "El archivo supera el tamaño máximo del espacio.",
+  invalid_format: "El archivo no es un PDF, aunque su nombre lo diga.",
+  size_mismatch: "La carga se interrumpió. Vuelve a intentarlo.",
+  upload_expired: "La carga venció. Vuelve a elegir el archivo.",
+  upload_closed: "Esa carga ya terminó.",
+  upload_changed: "El archivo cambió durante la carga. Vuelve a intentarlo.",
+  upload_empty: "No llegaron los bytes del archivo.",
+  not_retryable: "Esa importación no se puede reintentar.",
 };
 
 export const describe = (e: unknown) =>
@@ -55,3 +79,17 @@ export const describe = (e: unknown) =>
 
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Codes stored by the ingestion worker. Never document content. */
+export const jobErrorText: Record<string, string> = {
+  invalid_pdf: "El PDF no se puede leer.",
+  too_many_pages: "Supera el máximo de páginas de la instancia.",
+  limits_exceeded: "Superó el tiempo o la memoria permitidos al leerlo.",
+  no_text_layer: "No tiene texto seleccionable. El OCR llega en H2.2.",
+  hash_mismatch: "El archivo guardado no coincide con el cargado.",
+  object_missing: "No se encontró el archivo guardado.",
+  attempts_exhausted: "Se agotaron los intentos.",
+  permission_revoked: "Se retiró el permiso de quien lo cargó.",
+};
+export const jobError = (code?: string | null) =>
+  (code && jobErrorText[code]) ?? "La importación falló. Puedes reintentarla.";
