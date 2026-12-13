@@ -177,6 +177,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
             return;
         }
         run["retrieved"] = evidence.Count;
+        run["retrievedDocuments"] = new JsonArray(evidence.Select(e => e.Document).Distinct().Select(d => (JsonNode)d.ToString()).ToArray());
         run["retrievalMs"] = watch.ElapsedMilliseconds;
         if (evidence.Count == 0)
         {
