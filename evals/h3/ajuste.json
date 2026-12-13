@@ -1,0 +1,378 @@
+[
+ {
+  "question": "¿Cuánto dura la garantía de los equipos de refrigeración?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g1",
+  "page": 1,
+  "answer": "dos años"
+ },
+ {
+  "question": "Me arrepentí de una compra que no he usado, ¿hasta cuándo puedo regresarla?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g2",
+  "page": 1,
+  "answer": "treinta días calendario"
+ },
+ {
+  "question": "¿Quién paga los gastos de envío de una devolución?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g3",
+  "page": 1,
+  "answer": "por cuenta del comprador"
+ },
+ {
+  "question": "¿Cuánto se demoran en devolverme la plata tras revisar lo que regresé?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g4",
+  "page": 1,
+  "answer": "diez días hábiles"
+ },
+ {
+  "question": "¿La garantía cubre daños por variaciones de voltaje?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g5",
+  "page": 2,
+  "answer": "variaciones de voltaje"
+ },
+ {
+  "question": "¿Qué información debo tener a mano para reclamar por un equipo defectuoso?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g6",
+  "page": 2,
+  "answer": "número de serie"
+ },
+ {
+  "question": "¿En qué plazo visita un técnico la sede del cliente?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g7",
+  "page": 2,
+  "answer": "cuarenta y ocho horas"
+ },
+ {
+  "question": "¿Qué tan pronto debo pedir permiso antes de viajar por trabajo?",
+  "kind": "parafrasis",
+  "document": "viajes",
+  "paragraph": "v1",
+  "page": 1,
+  "answer": "diez días de anticipación"
+ },
+ {
+  "question": "¿Cuál es el tope de alojamiento en viajes nacionales?",
+  "kind": "literal",
+  "document": "viajes",
+  "paragraph": "v2",
+  "page": 1,
+  "answer": "210 000 pesos"
+ },
+ {
+  "question": "¿Cuánto dinero me dan al día para comidas cuando estoy de viaje?",
+  "kind": "parafrasis",
+  "document": "viajes",
+  "paragraph": "v3",
+  "page": 1,
+  "answer": "95 000 pesos"
+ },
+ {
+  "question": "¿Cuándo se autoriza la clase ejecutiva en tiquetes aéreos?",
+  "kind": "literal",
+  "document": "viajes",
+  "paragraph": "v4",
+  "page": 2,
+  "answer": "más de ocho horas"
+ },
+ {
+  "question": "Volví de la comisión, ¿cuánto tiempo tengo para rendir cuentas de lo que gasté?",
+  "kind": "parafrasis",
+  "document": "viajes",
+  "paragraph": "v5",
+  "page": 2,
+  "answer": "cinco días hábiles siguientes al regreso"
+ },
+ {
+  "question": "¿Cómo se reconoce el uso de vehículo propio?",
+  "kind": "literal",
+  "document": "viajes",
+  "paragraph": "v6",
+  "page": 2,
+  "answer": "1 200 pesos por kilómetro"
+ },
+ {
+  "question": "¿Cuántas jornadas semanales puedo trabajar desde mi casa?",
+  "kind": "parafrasis",
+  "document": "teletrabajo",
+  "paragraph": "t1",
+  "page": 1,
+  "answer": "hasta tres días por semana"
+ },
+ {
+  "question": "¿Cuál es el horario núcleo en teletrabajo?",
+  "kind": "literal",
+  "document": "teletrabajo",
+  "paragraph": "t2",
+  "page": 1,
+  "answer": "nueve de la mañana a tres de la tarde"
+ },
+ {
+  "question": "¿Cuánto me pagan al mes para cubrir el internet de la casa?",
+  "kind": "parafrasis",
+  "document": "teletrabajo",
+  "paragraph": "t3",
+  "page": 1,
+  "answer": "60 000 pesos"
+ },
+ {
+  "question": "¿Cómo se hace la conexión a los sistemas internos en teletrabajo?",
+  "kind": "literal",
+  "document": "teletrabajo",
+  "paragraph": "t4",
+  "page": 2,
+  "answer": "VPN corporativa"
+ },
+ {
+  "question": "Me lastimé trabajando desde la casa, ¿cuánto tiempo tengo para avisar?",
+  "kind": "parafrasis",
+  "document": "teletrabajo",
+  "paragraph": "t5",
+  "page": 2,
+  "answer": "veinticuatro horas siguientes"
+ },
+ {
+  "question": "¿Con qué aviso puede la jefatura revocar el teletrabajo?",
+  "kind": "literal",
+  "document": "teletrabajo",
+  "paragraph": "t6",
+  "page": 2,
+  "answer": "aviso escrito de quince días"
+ },
+ {
+  "question": "¿Qué tan larga tiene que ser la clave para entrar a los sistemas?",
+  "kind": "parafrasis",
+  "document": "seguridad",
+  "paragraph": "s1",
+  "page": 1,
+  "answer": "catorce caracteres"
+ },
+ {
+  "question": "¿Durante cuánto tiempo se conservan las copias de respaldo de la base de socios?",
+  "kind": "literal",
+  "document": "seguridad",
+  "paragraph": "s2",
+  "page": 1,
+  "answer": "noventa días"
+ },
+ {
+  "question": "Si sospecho que hackearon mi computador, ¿qué tan rápido debo avisar?",
+  "kind": "parafrasis",
+  "document": "seguridad",
+  "paragraph": "s3",
+  "page": 1,
+  "answer": "menos de dos horas"
+ },
+ {
+  "question": "¿Tras cuántos minutos de inactividad se bloquean los equipos portátiles?",
+  "kind": "literal",
+  "document": "seguridad",
+  "paragraph": "s4",
+  "page": 2,
+  "answer": "cinco minutos de inactividad"
+ },
+ {
+  "question": "¿Se permite conectar dispositivos de almacenamiento extraíbles?",
+  "kind": "parafrasis",
+  "document": "seguridad",
+  "paragraph": "s5",
+  "page": 2,
+  "answer": "área de auditoría"
+ },
+ {
+  "question": "¿Cuándo se elimina el acceso de un colaborador retirado?",
+  "kind": "literal",
+  "document": "seguridad",
+  "paragraph": "s6",
+  "page": 2,
+  "answer": "mismo día de su salida"
+ },
+ {
+  "question": "¿Qué tan fría debe estar la nevera grande del almacén?",
+  "kind": "parafrasis",
+  "document": "mantenimiento",
+  "paragraph": "m1",
+  "page": 1,
+  "answer": "entre dos y cuatro grados"
+ },
+ {
+  "question": "¿Cada cuánto se limpian los condensadores?",
+  "kind": "literal",
+  "document": "mantenimiento",
+  "paragraph": "m2",
+  "page": 1,
+  "answer": "una vez al mes"
+ },
+ {
+  "question": "Si el refrigerador pita por calor y no para, ¿qué hago con la mercancía?",
+  "kind": "parafrasis",
+  "document": "mantenimiento",
+  "paragraph": "m3",
+  "page": 1,
+  "answer": "cámara de respaldo"
+ },
+ {
+  "question": "¿Cada cuánto se reemplaza el filtro del evaporador?",
+  "kind": "literal",
+  "document": "mantenimiento",
+  "paragraph": "m4",
+  "page": 2,
+  "answer": "cada seis meses"
+ },
+ {
+  "question": "¿Qué sustancia se usa para recargar el sistema de enfriamiento?",
+  "kind": "parafrasis",
+  "document": "mantenimiento",
+  "paragraph": "m5",
+  "page": 2,
+  "answer": "R-290"
+ },
+ {
+  "question": "¿Cada cuánto se revisa la empaquetadura de la puerta?",
+  "kind": "literal",
+  "document": "mantenimiento",
+  "paragraph": "m6",
+  "page": 2,
+  "answer": "cada semana"
+ },
+ {
+  "question": "¿Cuánto pagamos de alquiler al mes por el depósito?",
+  "kind": "parafrasis",
+  "document": "arrendamiento",
+  "paragraph": "a1",
+  "page": 1,
+  "answer": "4 800 000 pesos"
+ },
+ {
+  "question": "¿Qué duración tiene el contrato de arrendamiento?",
+  "kind": "literal",
+  "document": "arrendamiento",
+  "paragraph": "a2",
+  "page": 1,
+  "answer": "tres años"
+ },
+ {
+  "question": "¿Cuánto sube la renta del almacén anualmente?",
+  "kind": "parafrasis",
+  "document": "arrendamiento",
+  "paragraph": "a3",
+  "page": 1,
+  "answer": "índice de precios al consumidor más un punto"
+ },
+ {
+  "question": "¿De cuánto es el depósito que entrega el arrendatario?",
+  "kind": "literal",
+  "document": "arrendamiento",
+  "paragraph": "a4",
+  "page": 2,
+  "answer": "dos cánones"
+ },
+ {
+  "question": "Si queremos dejar el local antes de tiempo, ¿qué debemos hacer?",
+  "kind": "parafrasis",
+  "document": "arrendamiento",
+  "paragraph": "a5",
+  "page": 2,
+  "answer": "noventa días de anticipación"
+ },
+ {
+  "question": "¿Quién paga las reparaciones estructurales de la bodega?",
+  "kind": "literal",
+  "document": "arrendamiento",
+  "paragraph": "a6",
+  "page": 2,
+  "answer": "estructurales, por cuenta del arrendador"
+ },
+ {
+  "question": "¿Cuál es el tope de alojamiento en viajes internacionales?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuántos días de licencia de paternidad se conceden?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuál es la tasa de interés de los créditos de libre inversión para socios?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Qué antivirus se instala en los equipos portátiles?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Quién es el representante legal de la cooperativa?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuántos metros cuadrados tiene la bodega 12?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuál es la marca de la cámara de frío?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuál es el horario de atención del almacén los sábados?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿La garantía aplica para equipos comprados en el exterior?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuánto cuesta la cuota de afiliación a la cooperativa?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ }
+]

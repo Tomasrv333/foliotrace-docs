@@ -1,0 +1,554 @@
+[
+ {
+  "question": "¿Por cuánto tiempo responde la cooperativa si se daña una nevera que compré?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g1",
+  "page": 1,
+  "answer": "dos años"
+ },
+ {
+  "question": "¿Cuántos días tengo para devolver un producto sin uso?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g2",
+  "page": 1,
+  "answer": "treinta días calendario"
+ },
+ {
+  "question": "Si regreso un artículo, ¿a quién le toca pagar el transporte?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g3",
+  "page": 1,
+  "answer": "por cuenta del comprador"
+ },
+ {
+  "question": "¿En cuántos días se acredita el reembolso?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g4",
+  "page": 1,
+  "answer": "diez días hábiles"
+ },
+ {
+  "question": "¿Qué situaciones quedan por fuera de la cobertura cuando un aparato se estropea?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g5",
+  "page": 2,
+  "answer": "variaciones de voltaje"
+ },
+ {
+  "question": "¿Qué datos se necesitan para registrar una solicitud de garantía?",
+  "kind": "literal",
+  "document": "garantia",
+  "paragraph": "g6",
+  "page": 2,
+  "answer": "número de serie"
+ },
+ {
+  "question": "¿Qué tan rápido llega alguien de soporte a revisar el equipo en mi oficina?",
+  "kind": "parafrasis",
+  "document": "garantia",
+  "paragraph": "g7",
+  "page": 2,
+  "answer": "cuarenta y ocho horas"
+ },
+ {
+  "question": "¿Con cuántos días de anticipación se solicita una comisión de servicio?",
+  "kind": "literal",
+  "document": "viajes",
+  "paragraph": "v1",
+  "page": 1,
+  "answer": "diez días de anticipación"
+ },
+ {
+  "question": "¿Cuánto puedo gastar como máximo en hotel por noche dentro del país?",
+  "kind": "parafrasis",
+  "document": "viajes",
+  "paragraph": "v2",
+  "page": 1,
+  "answer": "210 000 pesos"
+ },
+ {
+  "question": "¿Cuál es el viático diario de alimentación?",
+  "kind": "literal",
+  "document": "viajes",
+  "paragraph": "v3",
+  "page": 1,
+  "answer": "95 000 pesos"
+ },
+ {
+  "question": "¿En qué casos puedo volar en primera fila en vez de la tarifa básica?",
+  "kind": "parafrasis",
+  "document": "viajes",
+  "paragraph": "v4",
+  "page": 2,
+  "answer": "más de ocho horas"
+ },
+ {
+  "question": "¿Cuándo se entrega la legalización de gastos a Tesorería?",
+  "kind": "literal",
+  "document": "viajes",
+  "paragraph": "v5",
+  "page": 2,
+  "answer": "cinco días hábiles siguientes al regreso"
+ },
+ {
+  "question": "Si me desplazo en mi carro particular, ¿cuánto me reembolsan?",
+  "kind": "parafrasis",
+  "document": "viajes",
+  "paragraph": "v6",
+  "page": 2,
+  "answer": "1 200 pesos por kilómetro"
+ },
+ {
+  "question": "¿Cuántos días por semana se autoriza el teletrabajo?",
+  "kind": "literal",
+  "document": "teletrabajo",
+  "paragraph": "t1",
+  "page": 1,
+  "answer": "hasta tres días por semana"
+ },
+ {
+  "question": "Cuando trabajo remoto, ¿en qué franja tengo que estar conectado sí o sí?",
+  "kind": "parafrasis",
+  "document": "teletrabajo",
+  "paragraph": "t2",
+  "page": 1,
+  "answer": "nueve de la mañana a tres de la tarde"
+ },
+ {
+  "question": "¿De cuánto es el auxilio mensual de conectividad?",
+  "kind": "literal",
+  "document": "teletrabajo",
+  "paragraph": "t3",
+  "page": 1,
+  "answer": "60 000 pesos"
+ },
+ {
+  "question": "Desde mi casa, ¿por qué medio entro a las aplicaciones de la empresa?",
+  "kind": "parafrasis",
+  "document": "teletrabajo",
+  "paragraph": "t4",
+  "page": 2,
+  "answer": "VPN corporativa"
+ },
+ {
+  "question": "¿En qué plazo se reportan los accidentes durante la jornada en casa?",
+  "kind": "literal",
+  "document": "teletrabajo",
+  "paragraph": "t5",
+  "page": 2,
+  "answer": "veinticuatro horas siguientes"
+ },
+ {
+  "question": "¿Me pueden quitar el trabajo remoto de un momento a otro?",
+  "kind": "parafrasis",
+  "document": "teletrabajo",
+  "paragraph": "t6",
+  "page": 2,
+  "answer": "aviso escrito de quince días"
+ },
+ {
+  "question": "¿Cuántos caracteres debe tener como mínimo una contraseña?",
+  "kind": "literal",
+  "document": "seguridad",
+  "paragraph": "s1",
+  "page": 1,
+  "answer": "catorce caracteres"
+ },
+ {
+  "question": "¿Por cuánto tiempo guardan los backups de la información de los asociados?",
+  "kind": "parafrasis",
+  "document": "seguridad",
+  "paragraph": "s2",
+  "page": 1,
+  "answer": "noventa días"
+ },
+ {
+  "question": "¿En cuánto tiempo se informa un incidente de seguridad?",
+  "kind": "literal",
+  "document": "seguridad",
+  "paragraph": "s3",
+  "page": 1,
+  "answer": "menos de dos horas"
+ },
+ {
+  "question": "¿Cuánto tarda el laptop en cerrar la sesión solo si no lo toco?",
+  "kind": "parafrasis",
+  "document": "seguridad",
+  "paragraph": "s4",
+  "page": 2,
+  "answer": "cinco minutos de inactividad"
+ },
+ {
+  "question": "¿Quién puede usar memorias USB?",
+  "kind": "literal",
+  "document": "seguridad",
+  "paragraph": "s5",
+  "page": 2,
+  "answer": "área de auditoría"
+ },
+ {
+  "question": "Cuando alguien renuncia, ¿en qué momento le quitan los permisos de los sistemas?",
+  "kind": "parafrasis",
+  "document": "seguridad",
+  "paragraph": "s6",
+  "page": 2,
+  "answer": "mismo día de su salida"
+ },
+ {
+  "question": "¿Entre qué temperaturas se mantiene la cámara de frío?",
+  "kind": "literal",
+  "document": "mantenimiento",
+  "paragraph": "m1",
+  "page": 1,
+  "answer": "entre dos y cuatro grados"
+ },
+ {
+  "question": "¿Con qué frecuencia hay que soplar el polvo del intercambiador de calor?",
+  "kind": "parafrasis",
+  "document": "mantenimiento",
+  "paragraph": "m2",
+  "page": 1,
+  "answer": "una vez al mes"
+ },
+ {
+  "question": "¿Qué hace el operario si la alarma de temperatura suena más de veinte minutos?",
+  "kind": "literal",
+  "document": "mantenimiento",
+  "paragraph": "m3",
+  "page": 1,
+  "answer": "cámara de respaldo"
+ },
+ {
+  "question": "¿Cada cuánto toca cambiar el filtro del equipo de enfriamiento?",
+  "kind": "parafrasis",
+  "document": "mantenimiento",
+  "paragraph": "m4",
+  "page": 2,
+  "answer": "cada seis meses"
+ },
+ {
+  "question": "¿Qué gas refrigerante está autorizado?",
+  "kind": "literal",
+  "document": "mantenimiento",
+  "paragraph": "m5",
+  "page": 2,
+  "answer": "R-290"
+ },
+ {
+  "question": "¿Con qué frecuencia se comprueba que el sello de la puerta cierre bien?",
+  "kind": "parafrasis",
+  "document": "mantenimiento",
+  "paragraph": "m6",
+  "page": 2,
+  "answer": "cada semana"
+ },
+ {
+  "question": "¿Cuál es el canon mensual de arrendamiento de la bodega 12?",
+  "kind": "literal",
+  "document": "arrendamiento",
+  "paragraph": "a1",
+  "page": 1,
+  "answer": "4 800 000 pesos"
+ },
+ {
+  "question": "¿Por cuánto tiempo firmamos el alquiler del local de almacenamiento?",
+  "kind": "parafrasis",
+  "document": "arrendamiento",
+  "paragraph": "a2",
+  "page": 1,
+  "answer": "tres años"
+ },
+ {
+  "question": "¿Cómo se reajusta el canon cada año?",
+  "kind": "literal",
+  "document": "arrendamiento",
+  "paragraph": "a3",
+  "page": 1,
+  "answer": "índice de precios al consumidor más un punto"
+ },
+ {
+  "question": "¿Cuánta plata dejamos en garantía al alquilar el espacio?",
+  "kind": "parafrasis",
+  "document": "arrendamiento",
+  "paragraph": "a4",
+  "page": 2,
+  "answer": "dos cánones"
+ },
+ {
+  "question": "¿Con cuánta anticipación se avisa la terminación anticipada del contrato?",
+  "kind": "literal",
+  "document": "arrendamiento",
+  "paragraph": "a5",
+  "page": 2,
+  "answer": "noventa días de anticipación"
+ },
+ {
+  "question": "Si se agrieta una pared del depósito, ¿a quién le corresponde arreglarla?",
+  "kind": "parafrasis",
+  "document": "arrendamiento",
+  "paragraph": "a6",
+  "page": 2,
+  "answer": "estructurales, por cuenta del arrendador"
+ },
+ {
+  "question": "¿Por qué valor se aprobó la compra de montacargas eléctricos?",
+  "kind": "literal",
+  "document": "comite",
+  "paragraph": "c1",
+  "page": 1,
+  "answer": "310 millones de pesos"
+ },
+ {
+  "question": "¿Cuánto costaron las máquinas elevadoras que se autorizaron?",
+  "kind": "parafrasis",
+  "document": "comite",
+  "paragraph": "c1",
+  "page": 1,
+  "answer": "310 millones de pesos"
+ },
+ {
+  "question": "¿Qué proveedor se eligió para la distribución regional?",
+  "kind": "literal",
+  "document": "comite",
+  "paragraph": "c2",
+  "page": 1,
+  "answer": "Transportes del Valle"
+ },
+ {
+  "question": "¿Qué empresa va a hacer las entregas en la región?",
+  "kind": "parafrasis",
+  "document": "comite",
+  "paragraph": "c2",
+  "page": 1,
+  "answer": "Transportes del Valle"
+ },
+ {
+  "question": "¿Qué requieren las compras superiores a 50 millones de pesos?",
+  "kind": "literal",
+  "document": "comite",
+  "paragraph": "c3",
+  "page": 1,
+  "answer": "tres cotizaciones"
+ },
+ {
+  "question": "Para una adquisición grande, ¿qué trámites hacen falta?",
+  "kind": "parafrasis",
+  "document": "comite",
+  "paragraph": "c3",
+  "page": 1,
+  "answer": "tres cotizaciones"
+ },
+ {
+  "question": "¿Por qué se aplazó la renovación de la flota de camiones?",
+  "kind": "literal",
+  "document": "comite",
+  "paragraph": "c4",
+  "page": 2,
+  "answer": "informe de consumo de combustible"
+ },
+ {
+  "question": "¿De qué depende que se cambien los vehículos de carga?",
+  "kind": "parafrasis",
+  "document": "comite",
+  "paragraph": "c4",
+  "page": 2,
+  "answer": "informe de consumo de combustible"
+ },
+ {
+  "question": "¿Cuándo será la próxima sesión del comité de compras?",
+  "kind": "literal",
+  "document": "comite",
+  "paragraph": "c5",
+  "page": 2,
+  "answer": "segundo martes de abril"
+ },
+ {
+  "question": "¿Cuándo se vuelven a reunir los encargados de las adquisiciones?",
+  "kind": "parafrasis",
+  "document": "comite",
+  "paragraph": "c5",
+  "page": 2,
+  "answer": "segundo martes de abril"
+ },
+ {
+  "question": "¿Cuántos días hábiles de vacaciones hay por año de servicio?",
+  "kind": "literal",
+  "document": "vacaciones",
+  "paragraph": "p1",
+  "page": 1,
+  "answer": "quince días hábiles"
+ },
+ {
+  "question": "¿Cuánto descanso anual me corresponde?",
+  "kind": "parafrasis",
+  "document": "vacaciones",
+  "paragraph": "p1",
+  "page": 1,
+  "answer": "quince días hábiles"
+ },
+ {
+  "question": "¿Con cuánta anticipación se solicitan las vacaciones?",
+  "kind": "literal",
+  "document": "vacaciones",
+  "paragraph": "p2",
+  "page": 1,
+  "answer": "un mes de anticipación"
+ },
+ {
+  "question": "¿Qué tan pronto debo pedir mi descanso anual?",
+  "kind": "parafrasis",
+  "document": "vacaciones",
+  "paragraph": "p2",
+  "page": 1,
+  "answer": "un mes de anticipación"
+ },
+ {
+  "question": "¿Cuántos días de permiso se conceden por matrimonio?",
+  "kind": "literal",
+  "document": "vacaciones",
+  "paragraph": "p3",
+  "page": 1,
+  "answer": "cinco días hábiles de permiso remunerado"
+ },
+ {
+  "question": "Me voy a casar, ¿cuántos días libres pagos me dan?",
+  "kind": "parafrasis",
+  "document": "vacaciones",
+  "paragraph": "p3",
+  "page": 1,
+  "answer": "cinco días hábiles de permiso remunerado"
+ },
+ {
+  "question": "¿Cuánto dura la licencia por luto?",
+  "kind": "literal",
+  "document": "vacaciones",
+  "paragraph": "p4",
+  "page": 2,
+  "answer": "cinco días hábiles"
+ },
+ {
+  "question": "Murió mi abuela, ¿cuántos días puedo ausentarme?",
+  "kind": "parafrasis",
+  "document": "vacaciones",
+  "paragraph": "p4",
+  "page": 2,
+  "answer": "cinco días hábiles"
+ },
+ {
+  "question": "¿Qué pasa con las vacaciones pendientes de más de dos periodos?",
+  "kind": "literal",
+  "document": "vacaciones",
+  "paragraph": "p5",
+  "page": 2,
+  "answer": "de oficio por Gestión Humana"
+ },
+ {
+  "question": "Tengo muchos descansos acumulados sin tomar, ¿qué ocurre con ellos?",
+  "kind": "parafrasis",
+  "document": "vacaciones",
+  "paragraph": "p5",
+  "page": 2,
+  "answer": "de oficio por Gestión Humana"
+ },
+ {
+  "question": "¿Cuál es el viático de alimentación en viajes al exterior?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Qué pasa si pierdo el computador portátil en un viaje?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuántos días de incapacidad paga la cooperativa sin certificado médico?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Qué aseguradora cubre la bodega 12?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuál es el presupuesto anual del comité de compras?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuántas personas trabajan en el área de auditoría?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuál es la contraseña de la red wifi de invitados?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuánto pesa un montacargas eléctrico?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Se puede hacer teletrabajo desde otro país?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Cuál es el consumo eléctrico mensual de la cámara de frío?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Quién preside el comité de compras?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ },
+ {
+  "question": "¿Hay dotación de uniformes para el personal de planta?",
+  "kind": "sin_respuesta",
+  "document": null,
+  "paragraph": null,
+  "page": null,
+  "answer": null
+ }
+]

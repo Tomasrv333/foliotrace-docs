@@ -1,0 +1,103 @@
+{
+ "organization": "COOPERATIVA ALAMEDA  /  EJEMPLO FICTICIO",
+ "documents": [
+  {
+   "key": "garantia",
+   "title": "Política de garantía y devoluciones",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "garantia-v1.pdf"
+    }
+   ]
+  },
+  {
+   "key": "viajes",
+   "title": "Política de viajes y viáticos",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "viajes-v1.pdf"
+    },
+    {
+     "label": "v2",
+     "file": "viajes-v2.pdf"
+    }
+   ]
+  },
+  {
+   "key": "teletrabajo",
+   "title": "Reglamento de teletrabajo",
+   "rotated": [
+    2
+   ],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "teletrabajo-v1.pdf"
+    }
+   ]
+  },
+  {
+   "key": "seguridad",
+   "title": "Protocolo de seguridad de la información",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "seguridad-v1.pdf"
+    }
+   ]
+  },
+  {
+   "key": "mantenimiento",
+   "title": "Manual de mantenimiento de la cámara de frío",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "mantenimiento-v1.pdf"
+    }
+   ]
+  },
+  {
+   "key": "arrendamiento",
+   "title": "Contrato de arrendamiento de bodega",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "arrendamiento-v1.pdf"
+    }
+   ]
+  },
+  {
+   "key": "comite",
+   "title": "Acta del comité de compras, marzo",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "comite-v1.pdf"
+    }
+   ]
+  },
+  {
+   "key": "vacaciones",
+   "title": "Política de vacaciones y permisos",
+   "rotated": [],
+   "revisions": [
+    {
+     "label": "v1",
+     "file": "vacaciones-v1.pdf"
+    }
+   ]
+  }
+ ],
+ "held_out_documents": [
+  "comite",
+  "vacaciones"
+ ]
+}
