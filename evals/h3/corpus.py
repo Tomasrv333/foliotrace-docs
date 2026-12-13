@@ -241,8 +241,9 @@ def generate_pdf(key: str, doc: dict, label: str, path: Path):
     for number, paras in enumerate(doc["revisions"][label], start=1):
         rotated = number in doc["rotated"]
         if rotated:
-            # Landscape content on a page stored with /Rotate 90, as a scanner or a printer
-            # driver would save it. Readers show it upright; coordinates follow the visual page.
+            # Content drawn in the unrotated page space of a page stored with /Rotate 90, as a
+            # scanner or a printer driver would save it. Readers (poppler, pdf.js) show it
+            # upright; citations use the visual page after the rotation.
             pdf.setPageRotation(90)
             pdf.translate(width, 0)
             pdf.rotate(90)

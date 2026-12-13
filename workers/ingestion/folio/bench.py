@@ -273,8 +273,8 @@ def version_recheck(run: Run, method: str, thresholds, checks) -> dict:
 
 
 def rotated_check(run: Run, rows, method, thresholds) -> dict:
-    """Questions whose evidence is on a page stored with /Rotate 90: the first citation is
-    that paragraph and the cited region, cropped from the stored PDF, contains the answer."""
+    """Questions whose evidence is on a page stored with /Rotate 90: the first candidate is
+    that paragraph and its region, cropped from the stored PDF, contains the answer."""
     cases = []
     for r in rows:
         case = r["case"]
@@ -288,7 +288,10 @@ def rotated_check(run: Run, rows, method, thresholds) -> dict:
             key = run.conn.execute("SELECT object_key FROM document_version WHERE space=%s AND doc=%s AND id=%s",
                                    (run.space, top["document"], top["version"])).fetchone()[0]
             text = crop_text(run.objects.path(key), top["page"], top["location"]["region"]) or ""
-        ok = answered and top["fragment"] == r["expected"] and case["answer"] in norm(text)
+        # Geometry test: the first candidate is the labeled paragraph and its region, read back
+        # from the stored PDF, holds the answer. Whether the answer step abstains is measured
+        # by the abstention metrics, not here.
+        ok = top is not None and top["fragment"] == r["expected"] and case["answer"] in norm(text)
         cases.append(dict(question=case["question"], kind=case["kind"], answered=answered,
                           page=top and top["page"], region=top and top["location"]["region"], crop=norm(text), ok=ok))
     return {"passed": bool(cases) and all(c["ok"] for c in cases), "cases": cases}
@@ -318,6 +321,9 @@ def main(argv=None) -> int:
     ap.add_argument("--tune", action="store_true")
     ap.add_argument("--thresholds", type=Path)
     ap.add_argument("--memory", type=Path, help="JSON {model: MiB} measured outside the worker")
+    ap.add_argument("--expect", type=Path, help="accepted report (evals/runs/h3-<split>.json): fail if the "
+                    "selected option falls more than --tolerance below it or an exit check fails")
+    ap.add_argument("--tolerance", type=float, default=0.03)
     args = ap.parse_args(argv)
     if args.tune and args.split != "ajuste":
         ap.error("thresholds are tuned only on ajuste")
@@ -403,7 +409,33 @@ def main(argv=None) -> int:
     (args.out / f"h3-{args.split}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
     if args.tune:
         (args.out / "h3-umbrales.json").write_text(json.dumps(tuned, ensure_ascii=False, indent=1) + "\n")
+    if args.expect:
+        return gate(report, json.loads(args.expect.read_text()), frozen or {}, args.tolerance)
     return 0
+
+
+def gate(report, accepted, frozen, tolerance) -> int:
+    """Regression gate for CI: the selected embedder and method keep their accepted quality
+    (CPU float differences move scores slightly, hence the tolerance) and the exit checks pass."""
+    sel = frozen.get("selected") or {}
+    name, method = sel.get("embedder"), sel.get("method")
+    if name not in report["embedders"]:
+        print(f"gate: selected embedder {name} was not run", file=sys.stderr)
+        return 1
+    now, before = report["embedders"][name], accepted["embedders"][name]
+    failures = []
+    for metric in ("recall@1", "recall@5", "accuracy", "citation_precision"):
+        a, b = now["methods"][method][metric], before["methods"][method][metric]
+        if a < b - tolerance:
+            failures.append(f"{metric} {a} < accepted {b} - {tolerance}")
+    for name_, check in (("versions", now["checks"]["versions"]), ("rotated", now["checks"]["rotated"][method])):
+        if not check["passed"]:
+            failures.append(f"check {name_} failed")
+    result = {"selected": sel, "passed": not failures, "failures": failures,
+              "metrics": {k: now["methods"][method][k] for k in ("recall@1", "recall@5", "accuracy", "citation_precision",
+                                                                    "abstention_recall", "latency_ms_p50", "latency_ms_p95")}}
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if not failures else 1
 
 
 if __name__ == "__main__":

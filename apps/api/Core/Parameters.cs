@@ -39,10 +39,23 @@ public static class Parameters
             ParameterKind.Choice, "execute", Choices: Modes),
     ];
 
+    static readonly Dictionary<string, JsonNode> Calibrated = [];
+
+    /// <summary>
+    /// Instance calibration of a default, set once at startup. The configured embedding model
+    /// brings its own similarity floor (H3); a space can still publish another value.
+    /// </summary>
+    public static void Calibrate(string key, JsonNode value)
+    {
+        var d = Definitions.Single(x => x.Key == key);
+        if (Check(d, value) is { } code) throw new ArgumentException($"{key}: {code}");
+        Calibrated[key] = value.DeepClone();
+    }
+
     public static JsonObject Defaults()
     {
         var result = new JsonObject();
-        foreach (var d in Definitions) result[d.Key] = d.Default.DeepClone();
+        foreach (var d in Definitions) result[d.Key] = (Calibrated.GetValueOrDefault(d.Key) ?? d.Default).DeepClone();
         return result;
     }
 

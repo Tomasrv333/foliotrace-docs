@@ -9,7 +9,30 @@ public interface IEmbedder
 {
     string Name { get; }
     int Dims { get; }
+    /// <summary>Vector of a fragment (document side).</summary>
     float[] Embed(string text);
+    /// <summary>Vector of a question. Real models use a query prompt that differs from fragments.</summary>
+    Task<float[]> EmbedQueryAsync(string text, CancellationToken ct = default);
+}
+
+/// <summary>
+/// An embedding model served over HTTP and its calibration. Prompts must match
+/// workers/ingestion/folio/embed.py (MODELS) so questions and fragments live in the same space.
+/// MinSimilarity is the vector floor frozen on evals/h3/ajuste.json (evals/h3/umbrales.json);
+/// a test fails if either side changes alone.
+/// </summary>
+public sealed record EmbeddingModel(string Name, string QueryPrompt, string DocumentPrompt, double MinSimilarity);
+
+public static class EmbeddingModels
+{
+    public static readonly IReadOnlyDictionary<string, EmbeddingModel> Known = new Dictionary<string, EmbeddingModel>
+    {
+        ["embeddinggemma-300m-q8_0"] = new("embeddinggemma-300m-q8_0",
+            "task: search result | query: ", "title: none | text: ", 0.5305),
+        ["qwen3-embedding-0.6b-f16"] = new("qwen3-embedding-0.6b-f16",
+            "Instruct: Dada una pregunta, recupera el fragmento de documento que la responde\nQuery: ", "", 0.5219),
+        ["granite-embedding-multilingual-278m-f16"] = new("granite-embedding-multilingual-278m-f16", "", "", 0.6781),
+    };
 }
 
 /// <summary>
@@ -45,6 +68,8 @@ public sealed partial class LexicalHashEmbedder(int dims = 256) : IEmbedder
         }
         return result;
     }
+
+    public Task<float[]> EmbedQueryAsync(string text, CancellationToken ct = default) => Task.FromResult(Embed(text));
 
     public float[] Embed(string text)
     {

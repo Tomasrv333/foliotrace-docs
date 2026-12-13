@@ -3,7 +3,9 @@
 huggingface.co is not always reachable; Docker Hub serves the same GGUF files as
 model artifacts. The layer digest pins the exact bytes and is verified after download.
 
-    python infra/embed/pull.py ai/qwen3-embedding:0.6B-F16 --digest sha256:... --out var/models
+    python infra/embed/pull.py                       # selected model of infra/embed/models.json
+    python infra/embed/pull.py --model qwen3-embedding-0.6b-f16
+    python infra/embed/pull.py ai/other:tag --digest sha256:... --out var/models
 """
 import argparse
 import hashlib
@@ -50,11 +52,16 @@ def gguf_layer(repo: str, tag: str, tok: str) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("ref", help="repo:tag, e.g. ai/qwen3-embedding:0.6B-F16")
+    ap.add_argument("ref", nargs="?", help="repo:tag, e.g. ai/qwen3-embedding:0.6B-F16")
+    ap.add_argument("--model", help="name in infra/embed/models.json (default: the selected one)")
     ap.add_argument("--digest", help="expected layer digest; required to pin the bytes")
     ap.add_argument("--name", help="file name in --out (default: from the ref)")
     ap.add_argument("--out", default="var/models")
     args = ap.parse_args()
+    if not args.ref:
+        pinned = json.loads((Path(__file__).parent / "models.json").read_text())
+        entry = pinned["models"][args.model or pinned["selected"]]
+        args.ref, args.digest, args.name = entry["ref"], entry["digest"], entry["file"]
     repo, tag = args.ref.split(":")
     out = Path(args.out) / (args.name or f"{repo.split('/')[-1]}-{tag}.gguf")
     tok = token(repo)

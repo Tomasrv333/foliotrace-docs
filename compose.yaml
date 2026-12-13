@@ -21,6 +21,9 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db/folio
       FOLIO_OBJECTS: /objects
+      # H3: real embeddings when set (with the embed service). Empty keeps the lexical double.
+      FOLIO_EMBED_URL: ${FOLIO_EMBED_URL:-}
+      FOLIO_EMBED_MODEL: ${FOLIO_EMBED_MODEL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -30,6 +33,21 @@ services:
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 3s
+  # H3: local embeddings (llama.cpp, CPU). The GGUF is downloaded once with infra/embed/pull.py
+  # into FOLIO_MODELS_DIR and mounted read-only. Start with: docker compose --profile embed up -d
+  embed:
+    profiles: [embed]
+    build: infra/embed
+    command: ["-m", "/models/embeddinggemma-300M-Q8_0.gguf", "--embedding", "--host", "0.0.0.0", "--port", "8080",
+              "-t", "${FOLIO_EMBED_THREADS:-4}", "-c", "2048", "-b", "2048", "-ub", "2048"]
+    ports:
+      - 127.0.0.1:${FOLIO_EMBED_PORT:-8090}:8080
+    volumes:
+      - ${FOLIO_MODELS_DIR:-./var/models}:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 3s
+      retries: 40
 volumes:
   data:
   objects:
