@@ -208,7 +208,7 @@ class Jobs(unittest.TestCase):
         self.assertTrue(engine["renderer"].startswith("LibreOffice"))
         sources = {r[0]["source"]: r[0]["page"] for r in self.conn.execute(
             "SELECT location FROM fragment WHERE space=%s AND version=%s", (self.space, ids["version"]))}
-        cases = [c for c in json.loads((EVALS / "h2.2" / "casos.json").read_text()) if c["format"] == "docx"]
+        cases = [c for c in json.loads((EVALS / "h2.2" / "casos.json").read_text()) if c["file"] == "contrato.docx"]
         for case in cases:
             self.assertEqual(sources[case["expect"]["source"]], case["expect"]["page"], case["id"])
 
