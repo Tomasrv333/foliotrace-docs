@@ -1,0 +1,178 @@
+{
+ "measured": {
+  "ram_mib_without_llm": 1841,
+  "ram_mib_x10": 6297,
+  "ram_mib_llm": 4321,
+  "db_gb": 0.811,
+  "db_x10_gb": 8.509,
+  "hnsw_gb": 0.312,
+  "objects_gb": 0.448,
+  "fragments": 97342,
+  "ingest_hours": 2.48,
+  "prompt_tokens": 464.07,
+  "completion_tokens": 66.77,
+  "generation_source": "local llm usage (Qwen3 tokenizer)"
+ },
+ "assumed": {
+  "api_mib": 350,
+  "web_mib": 250,
+  "os_mib": 700,
+  "images_gb": 4.5,
+  "headroom": 0.85,
+  "completion_tokens_default": 150
+ },
+ "per_1000_questions_usd": {
+  "gemini-2.5-flash-lite": 0.0731,
+  "gemini-3.1-flash-lite": 0.2162,
+  "gemini-3.8-flash-2027": 1.1969
+ },
+ "per_100_documents": {
+  "db_gb": 0.162,
+  "objects_gb": 0.09,
+  "ingest_minutes": 29.8
+ },
+ "scenarios": {
+  "spec": {
+   "label": "Escenario de la spec (500 PDF, 2 000 preguntas/mes)",
+   "ram_needed_gb": 3.07,
+   "ram_needed_with_llm_gb": 7.29,
+   "disk_gb": 7.8,
+   "backup_gb": 10.5,
+   "r2_usd": 0.01,
+   "r2_usd_2027": 0.01,
+   "generation_usd": {
+    "gemini-2.5-flash-lite": 0.15,
+    "gemini-3.1-flash-lite": 0.43,
+    "gemini-3.8-flash-2027": 2.39
+   },
+   "options": [
+    {
+     "server": "hetzner-cx33",
+     "label": "Hetzner CX33 (4 vCPU, 8 GB, 80 GB NVMe, Alemania/Finlandia)",
+     "server_usd": 9.7,
+     "available": false,
+     "fits_api_generation": true,
+     "fits_local_generation": false,
+     "provider_backup_usd": 1.94,
+     "total_api_generation_usd": 9.86,
+     "total_local_generation_usd": null
+    },
+    {
+     "server": "hetzner-cx43",
+     "label": "Hetzner CX43 (8 vCPU, 16 GB, 160 GB NVMe)",
+     "server_usd": 17.78,
+     "available": false,
+     "fits_api_generation": true,
+     "fits_local_generation": true,
+     "provider_backup_usd": 3.56,
+     "total_api_generation_usd": 17.94,
+     "total_local_generation_usd": 17.79
+    },
+    {
+     "server": "hetzner-cpx32",
+     "label": "Hetzner CPX32 (4 vCPU, 8 GB, 160 GB, Helsinki)",
+     "server_usd": 32.88,
+     "available": false,
+     "fits_api_generation": true,
+     "fits_local_generation": false,
+     "provider_backup_usd": 6.58,
+     "total_api_generation_usd": 33.04,
+     "total_local_generation_usd": null
+    },
+    {
+     "server": "do-8gb",
+     "label": "DigitalOcean Basic (4 vCPU, 8 GB)",
+     "server_usd": 48.0,
+     "available": true,
+     "fits_api_generation": true,
+     "fits_local_generation": false,
+     "provider_backup_usd": 14.4,
+     "total_api_generation_usd": 48.16,
+     "total_local_generation_usd": null
+    },
+    {
+     "server": "do-16gb",
+     "label": "DigitalOcean Basic (8 vCPU, 16 GB)",
+     "server_usd": 96.0,
+     "available": true,
+     "fits_api_generation": true,
+     "fits_local_generation": true,
+     "provider_backup_usd": 28.8,
+     "total_api_generation_usd": 96.16,
+     "total_local_generation_usd": 96.01
+    }
+   ]
+  },
+  "x10": {
+   "label": "Prueba de carga D6 (5 000 PDF, 20 000 preguntas/mes)",
+   "ram_needed_gb": 7.42,
+   "ram_needed_with_llm_gb": 11.64,
+   "disk_gb": 19.5,
+   "backup_gb": 107.9,
+   "r2_usd": 1.47,
+   "r2_usd_2027": 1.81,
+   "generation_usd": {
+    "gemini-2.5-flash-lite": 1.46,
+    "gemini-3.1-flash-lite": 4.32,
+    "gemini-3.8-flash-2027": 23.94
+   },
+   "options": [
+    {
+     "server": "hetzner-cx33",
+     "label": "Hetzner CX33 (4 vCPU, 8 GB, 80 GB NVMe, Alemania/Finlandia)",
+     "server_usd": 9.7,
+     "available": false,
+     "fits_api_generation": false,
+     "fits_local_generation": false,
+     "provider_backup_usd": 1.94,
+     "total_api_generation_usd": null,
+     "total_local_generation_usd": null
+    },
+    {
+     "server": "hetzner-cx43",
+     "label": "Hetzner CX43 (8 vCPU, 16 GB, 160 GB NVMe)",
+     "server_usd": 17.78,
+     "available": false,
+     "fits_api_generation": true,
+     "fits_local_generation": true,
+     "provider_backup_usd": 3.56,
+     "total_api_generation_usd": 20.71,
+     "total_local_generation_usd": 19.25
+    },
+    {
+     "server": "hetzner-cpx32",
+     "label": "Hetzner CPX32 (4 vCPU, 8 GB, 160 GB, Helsinki)",
+     "server_usd": 32.88,
+     "available": false,
+     "fits_api_generation": false,
+     "fits_local_generation": false,
+     "provider_backup_usd": 6.58,
+     "total_api_generation_usd": null,
+     "total_local_generation_usd": null
+    },
+    {
+     "server": "do-8gb",
+     "label": "DigitalOcean Basic (4 vCPU, 8 GB)",
+     "server_usd": 48.0,
+     "available": true,
+     "fits_api_generation": false,
+     "fits_local_generation": false,
+     "provider_backup_usd": 14.4,
+     "total_api_generation_usd": null,
+     "total_local_generation_usd": null
+    },
+    {
+     "server": "do-16gb",
+     "label": "DigitalOcean Basic (8 vCPU, 16 GB)",
+     "server_usd": 96.0,
+     "available": true,
+     "fits_api_generation": true,
+     "fits_local_generation": true,
+     "provider_backup_usd": 28.8,
+     "total_api_generation_usd": 98.93,
+     "total_local_generation_usd": 97.47
+    }
+   ]
+  }
+ }
+}

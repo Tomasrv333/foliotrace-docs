@@ -202,6 +202,18 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Escala y costo (R3)
+
+Banco con el escenario de la spec: 500 PDF ficticios de 20 páginas (20 % escaneados, con OCR), 2 000 preguntas, HNSW frente a búsqueda exacta, 10 veces el corpus y generación local. Con Compose levantado con `--profile embed`, migraciones aplicadas y los modelos descargados (`python infra/embed/pull.py` y `--generator`):
+
+~~~sh
+export POSTGRES_PASSWORD=... FOLIO_OBJECTS_DIR=$PWD/var/objects
+evals/scale/run.sh                                         # corrida completa: unas 4 a 5 horas en 4 vCPU
+DOCS=6 PAGES=3 QUERIES=40 GENERATE=2 OUT=out/scale-ci evals/scale/run.sh   # versión corta de CI
+~~~
+
+Escribe out/scale/scale.json, scale-ingest.jsonl, stats.jsonl (`docker stats`) y cost.md con la proyección por opción de D5. Los precios viven en evals/scale/precios.json con fecha y fuente; al cambiarlos basta `python evals/scale/cost.py --report out/scale/scale.json --prices evals/scale/precios.json --out out/scale`. Resultados de la corrida de referencia en evals/runs/scale-500.json y decisión en docs/adr/010-escala-costo.md.
+
 ## Ensayo H0.1
 
 Con la base migrada, desde la raíz:

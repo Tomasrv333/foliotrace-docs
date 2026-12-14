@@ -42,11 +42,15 @@ def project(report: dict, prices: dict) -> dict:
     completion = gen["completion_tokens"]["mean"] if gen else ASSUMED["completion_tokens_default"]
     per_1000 = {k: round(1000 * (prompt * v["in"] + completion * v["out"]) / 1e6, 4) for k, v in prices["generation"].items()}
 
-    db_gb = storage["database_bytes"] / GIB
+    # The decision of ADR 010 adds an HNSW index per model: count it in the database.
+    hnsw_gb = report.get("hnsw", {}).get("index_bytes", 0) / GIB
+    db_gb = storage["database_bytes"] / GIB + hnsw_gb
     obj_gb = storage.get("objects_bytes", 0) / GIB
+    x10 = report.get("x10", {})
+    db_x10_gb = (x10["storage"]["database_bytes"] + x10.get("hnsw", {}).get("index_bytes", 0)) / GIB if "storage" in x10 else db_gb * 10
     docs = report["corpus"]["docs"]
     out = dict(measured=dict(ram_mib_without_llm=base_mib, ram_mib_x10=x10_mib, ram_mib_llm=llm_mib,
-                             db_gb=round(db_gb, 3), objects_gb=round(obj_gb, 3), fragments=storage["fragments"],
+                             db_gb=round(db_gb, 3), db_x10_gb=round(db_x10_gb, 3), hnsw_gb=round(hnsw_gb, 3), objects_gb=round(obj_gb, 3), fragments=storage["fragments"],
                              ingest_hours=round(ingest["wall_s"] / 3600, 2), prompt_tokens=prompt, completion_tokens=completion,
                              generation_source="local llm usage (Qwen3 tokenizer)" if gen else "embedder tokenizer, completion assumed"),
                assumed=ASSUMED, per_1000_questions_usd=per_1000,
@@ -59,8 +63,10 @@ def project(report: dict, prices: dict) -> dict:
         ram = (x10_mib if s > 1 else base_mib) or 0
         need_gb = (ram + fixed) / 1024
         need_llm_gb = (ram + fixed + llm_mib) / 1024
-        disk_gb = (db_gb + obj_gb) * s + ASSUMED["images_gb"] + 2  # + models and images
-        backup_gb = prices["backups"]["daily_copies_kept"] * (db_gb * prices["backups"]["dump_ratio"] + obj_gb) * s
+        db = db_x10_gb if s > 1 else db_gb
+        disk_gb = db + obj_gb * s + ASSUMED["images_gb"] + 2  # + models and images
+        # A dump holds no index: count the table data only (database minus the HNSW index).
+        backup_gb = prices["backups"]["daily_copies_kept"] * ((db - hnsw_gb * s) * prices["backups"]["dump_ratio"] + obj_gb * s)
         r2_usd = round(max(0.0, backup_gb - r2["free_gb"]) * r2["usd_gb_month"], 2)
         r2_usd_2027 = round(max(0.0, backup_gb - r2["free_gb"]) * r2["usd_gb_month_from_2027_new_accounts"], 2)
         gen_usd = {k: round(v * sc["questions"] / 1000, 2) for k, v in per_1000.items()}
@@ -95,7 +101,8 @@ def markdown(c: dict, prices: dict) -> str:
              f"| RAM pico de db + embeddings + worker | {m['ram_mib_without_llm']} MiB |",
              f"| RAM pico con 10 veces los fragmentos | {m['ram_mib_x10']} MiB |",
              f"| RAM del generador local (Qwen3 1.7B) | {m['ram_mib_llm']} MiB |",
-             f"| Base de datos / objetos | {m['db_gb']} GB / {m['objects_gb']} GB |",
+             f"| Base de datos con HNSW / objetos | {m['db_gb']} GB (HNSW {m['hnsw_gb']} GB) / {m['objects_gb']} GB |",
+             f"| Base de datos con 10 veces los fragmentos | {m['db_x10_gb']} GB |",
              f"| Ingesta completa | {m['ingest_hours']} h |",
              f"| Tokens por pregunta (entrada / salida) | {m['prompt_tokens']} / {m['completion_tokens']} ({m['generation_source']}) |", "",
              "## Costo unitario", "",
