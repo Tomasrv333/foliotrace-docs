@@ -61,6 +61,28 @@ class Pdf(Scratch):
         self.assertEqual(page2[0]["pageSize"], [650.0, 500.0], "page /Rotate 90 is cited upright")
 
 
+    def test_mixed_page_reads_the_scan_and_keeps_native_text(self):
+        """I1: native text stays native; the pasted scan is read with OCR in page points."""
+        result = jobs.parse(FIXTURES / "mixto.pdf")
+        native = [b for b in result["blocks"] if not b.get("ocr")]
+        scanned = [b for b in result["blocks"] if b.get("ocr")]
+        self.assertTrue(any("Observaciones" in b["text"] for b in native))
+        self.assertEqual(result["engine"]["ocrPages"], [])
+        self.assertEqual([i["region"] for i in result["engine"]["ocrImages"]], [[72.0, 190.0, 472.0, 390.0]],
+                         "the scan is read and the small logo is not")
+        block = next(b for b in scanned if "004521" in b["text"])
+        x0, y0, x1, y1 = block["region"]
+        self.assertTrue(72.0 <= x0 < x1 <= 472.0 and 190.0 <= y0 < y1 <= 390.0, block["region"])
+        self.assertEqual(block["image"], [72.0, 190.0, 472.0, 390.0])
+        self.assertEqual(sorted(b["index"] for b in result["blocks"]), list(range(len(result["blocks"]))))
+
+    def test_image_under_native_words_is_not_read_twice(self):
+        """A searchable scan already carries its words: OCR would duplicate them."""
+        result = jobs.parse(FIXTURES / "sandwich.pdf")
+        self.assertNotIn("ocrImages", result["engine"])
+        self.assertFalse(any(b.get("ocr") for b in result["blocks"]))
+
+
 class Images(Scratch):
     def test_exif_orientation_is_applied_to_text_and_view(self):
         out = self.tmp / "views"
@@ -157,6 +179,59 @@ class Docx(Scratch):
         self.assertFalse([b for b in blocks if b.get("approximate")])
         order = [(b["page"], b["region"][1]) for b in blocks if b.get("kind") != "image"]
         self.assertEqual(order, sorted(order))
+
+
+    def test_header_footer_and_text_box_are_blocks(self):
+        """I1: the header and footer cite their first page and list the pages where they repeat;
+        the text box is its own block (its VML fallback is not read twice); the body still aligns."""
+        blocks = jobs.parse(FIXTURES / "memorando.docx")["blocks"]
+        header = [b for b in blocks if b.get("kind") == "header"]
+        footer = [b for b in blocks if b.get("kind") == "footer"]
+        boxes = [b for b in blocks if b.get("kind") == "textbox"]
+        self.assertEqual([(b["source"], b["page"]) for b in header], [("header/1/default/0", 1)])
+        self.assertEqual([r["page"] for r in header[0]["repeats"]], [2])
+        self.assertLess(header[0]["region"][3], 0.2 * header[0]["pageSize"][1])
+        self.assertEqual([r["page"] for r in footer[0]["repeats"]], [2])
+        self.assertGreater(footer[0]["region"][1], 0.8 * footer[0]["pageSize"][1])
+        self.assertEqual(len(boxes), 1)
+        self.assertIn("20 de enero de 2026", boxes[0]["text"])
+        self.assertTrue(boxes[0]["source"].endswith("/txbx[1]"))
+        self.assertFalse([b for b in blocks if b.get("approximate")])
+        body = [b for b in blocks if b.get("kind") in ("paragraph", "heading")]
+        self.assertFalse(any("Memorando" in b["text"] or "Retención" in b["text"] or "tesorería" in b["text"] for b in body))
+        keys = [(b["page"], b["index"]) for b in blocks]
+        self.assertEqual(len(keys), len(set(keys)), "page and index stay unique")
+
+    def test_header_logo_does_not_shift_body_images(self):
+        """A logo repeated in the header is a header image; the body image keeps its own box."""
+        import docx
+        from docx.shared import Cm
+        from PIL import Image, ImageDraw
+
+        def png(text, size):
+            img = Image.new("RGB", size, "white")
+            ImageDraw.Draw(img).rectangle((2, 2, size[0] - 3, size[1] - 3), outline="black", width=4)
+            buf = io.BytesIO()
+            img.save(buf, "PNG")
+            buf.seek(0)
+            return buf
+        document = docx.Document()
+        document.sections[0].header.paragraphs[0].add_run().add_picture(png("logo", (200, 80)), width=Cm(3))
+        document.add_paragraph("Primera página del informe con logotipo en el encabezado.")
+        document.add_page_break()
+        document.add_paragraph("Segunda página con la gráfica de consumo.")
+        document.add_picture(png("grafica", (600, 300)), width=Cm(10))
+        path = self.tmp / "logo.docx"
+        document.save(path)
+        blocks = jobs.parse(path)["blocks"]
+        images = {b["source"]: b for b in blocks if b.get("kind") == "image"}
+        body = next(v for k, v in images.items() if k.startswith("body/"))
+        logo = next(v for k, v in images.items() if k.startswith("header/"))
+        self.assertEqual(body["page"], 2)
+        self.assertFalse(body.get("approximate"))
+        self.assertGreater(body["region"][2] - body["region"][0], 200, "the 10 cm chart, not the 3 cm logo")
+        self.assertEqual(logo["page"], 1)
+        self.assertLess(logo["region"][3], 0.2 * logo["pageSize"][1])
 
 
 class Xlsx(Scratch):
