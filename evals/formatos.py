@@ -290,6 +290,7 @@ def mixed_pdf(cases):
     scan = scan.filter(ImageFilter.GaussianBlur(0.7))
     buf = io.BytesIO()
     scan.save(buf, "JPEG", quality=75)
+    buf_scan = buf.getvalue()
     left, top, width, height = 72, 190, 400, 200
     pdf.drawImage(ImageReader(io.BytesIO(buf.getvalue())), left, H - top - height, width, height)
     logo = Image.new("L", (120, 120), 255)
@@ -304,6 +305,16 @@ def mixed_pdf(cases):
     region = union(boxes, 20)
     region = [round(left + region[0] * sx, 1), round(top + region[1] * sy, 1),
               round(left + region[2] * sx, 1), round(top + region[3] * sy, 1)]
+    # A searchable scan: the same kind of image with native words over it. Not a case: the worker
+    # test checks that it is not read twice.
+    path = out / "sandwich.pdf"
+    pdf = Canvas(str(path), pagesize=(W, H), invariant=1)
+    pdf.drawImage(ImageReader(io.BytesIO(buf_scan)), 72, H - 400, 400, 200)
+    for k in range(4):
+        pdf.drawString(80, H - 222 - 20 * k, f"Linea {k} del texto reconocido previamente")
+    pdf.drawString(72, H - 92, "Encabezado nativo")
+    pdf.showPage()
+    pdf.save()
     cases.append({"id": "pdf-mixto", "file": "mixto.pdf", "format": "pdf",
                   "question": "¿Cuál es la lectura del medidor de agua?", "answer": "004521",
                   "expect": {"page": 1, "region": region, "unit": "pt", "ocr": True}})

@@ -78,21 +78,7 @@ class Pdf(Scratch):
 
     def test_image_under_native_words_is_not_read_twice(self):
         """A searchable scan already carries its words: OCR would duplicate them."""
-        from PIL import Image
-        from reportlab.lib.utils import ImageReader
-        from reportlab.pdfgen.canvas import Canvas
-
-        buf = io.BytesIO()
-        Image.new("L", (800, 400), 240).save(buf, "PNG")
-        path = self.tmp / "sandwich.pdf"
-        pdf = Canvas(str(path), pagesize=(612, 792))
-        pdf.drawImage(ImageReader(io.BytesIO(buf.getvalue())), 72, 392, 400, 200)
-        for k in range(4):
-            pdf.drawString(80, 570 - 20 * k, f"Linea {k} del texto reconocido previamente")
-        pdf.drawString(72, 700, "Encabezado nativo")
-        pdf.showPage()
-        pdf.save()
-        result = jobs.parse(path)
+        result = jobs.parse(FIXTURES / "sandwich.pdf")
         self.assertNotIn("ocrImages", result["engine"])
         self.assertFalse(any(b.get("ocr") for b in result["blocks"]))
 
