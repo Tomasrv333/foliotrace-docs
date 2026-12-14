@@ -131,6 +131,10 @@ jobs:
           node apps/api/e2e/h3.mjs
           node apps/api/e2e/h4.mjs
           node evals/h4/bench.mjs --split reserva --expect evals/runs/h4-reserva.json
+          # R3: the scale and cost benchmark end to end on a small corpus (the full run is documented
+          # in docs/adr/011-escala-costo-r3.md; its results are in evals/runs/scale-*.json).
+          DOCS=6 PAGES=3 QUERIES=40 GENERATE=2 OUT=out/scale-ci evals/scale/run.sh
+          python -c "import json; r=json.load(open('out/scale-ci/scale.json')); assert r['ingest']['errors'] == {} and r['ingest']['fragments'] > 0 and r['hnsw']['runs'][0]['plan_uses_index_forced'] and r['generate']['questions'] == 2, r"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
