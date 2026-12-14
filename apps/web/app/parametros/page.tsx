@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, dateTime, describe } from "../api";
 import { useSession } from "../session";
+import { SkeletonRows } from "../ui";
 
 type Value = string | number;
 type Definition = {
@@ -210,6 +211,7 @@ export default function ParametersPage() {
           </div>
         </>
       )}
+      {!state && <SkeletonRows rows={4} variant="card" label="Cargando los parámetros…" />}
     </>
   );
 }

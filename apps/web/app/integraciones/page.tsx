@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, Plus, X } from "lucide-react";
 import { api, dateTime, describe } from "../api";
 import { useSession } from "../session";
+import { SkeletonRows } from "../ui";
 
 type Client = {
   id: string;
@@ -159,6 +160,7 @@ export default function Integrations() {
           </button>
         </div>
       </form>
+      {!clients && <SkeletonRows rows={2} variant="card" label="Cargando las integraciones…" />}
     </>
   );
 }

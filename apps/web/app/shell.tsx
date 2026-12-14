@@ -25,7 +25,9 @@ import {
   Trash2,
   ClipboardCheck,
   Gauge,
+  ChevronsUpDown,
 } from "lucide-react";
+import { MenuButton, Toaster, useToast, type MenuItem } from "./ui";
 
 // [url, name, icon, permission, administration]
 const routes = [
@@ -48,8 +50,17 @@ const publicRoutes = ["/ingresar", "/invitacion"];
 import Assistant from "./chat";
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  if (publicRoutes.includes(path)) return <div className="gate">{children}</div>;
-  return <Workspace>{children}</Workspace>;
+  if (publicRoutes.includes(path))
+    return (
+      <div className="gate">
+        <div className="page">{children}</div>
+      </div>
+    );
+  return (
+    <Toaster>
+      <Workspace>{children}</Workspace>
+    </Toaster>
+  );
 }
 
 function Workspace({ children }: { children: React.ReactNode }) {
@@ -58,6 +69,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [spaceId, choose] = useState("");
   const [panel, set] = useState("");
+  const toast = useToast();
   useEffect(() => {
     api<Me>("/me")
       .then((data) => {
@@ -88,7 +100,15 @@ function Workspace({ children }: { children: React.ReactNode }) {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
     location.assign("/ingresar");
   }
-  if (!me) return <div className="gate" aria-busy="true" />;
+  if (!me)
+    return (
+      <div className="gate" aria-busy="true">
+        <div className="boot" role="status">
+          <Logo />
+          <span>Abriendo tu espacio…</span>
+        </div>
+      </div>
+    );
   const space = me.spaces.find((s) => s.id === spaceId);
   if (!space)
     return (
@@ -167,34 +187,36 @@ function Workspace({ children }: { children: React.ReactNode }) {
             {space.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
           </span>
           <div className="who">
-            {me.spaces.length > 1 ? (
-              <label className="switch">
-                <span>{space.name}</span>
-                <select
-                  aria-label="Espacio"
-                  value={space.id}
-                  onChange={(e) => {
-                    localStorage.setItem(SPACE_KEY, e.target.value);
-                    choose(e.target.value);
-                  }}
-                >
-                  {me.spaces.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <span>{space.name}</span>
-            )}
+            <span>{space.name}</span>
             <small title={me.account.email}>
               {roleNames[space.role]} · {me.account.email}
             </small>
           </div>
-          <button aria-label="Cerrar sesión" title="Cerrar sesión" onClick={logout}>
-            <LogOut />
-          </button>
+          <MenuButton
+            label="Cuenta y espacios"
+            className="ghost account"
+            heading={me.spaces.length > 1 ? "Cambiar de espacio" : undefined}
+            items={[
+              ...(me.spaces.length > 1
+                ? me.spaces.map<MenuItem>((s) => ({
+                    label: s.name,
+                    icon: Building2,
+                    checked: s.id === space.id,
+                    hint: roleNames[s.role],
+                    onSelect: () => {
+                      if (s.id === space.id) return;
+                      localStorage.setItem(SPACE_KEY, s.id);
+                      choose(s.id);
+                      toast(`Ahora trabajas en ${s.name}.`, "info");
+                    },
+                  }))
+                : []),
+              ...(me.spaces.length > 1 ? (["separator"] as const) : []),
+              { label: "Cerrar sesión", icon: LogOut, onSelect: logout, danger: true },
+            ]}
+          >
+            <ChevronsUpDown />
+          </MenuButton>
         </footer>
       </aside>
       <main inert={!!panel}>
@@ -204,7 +226,9 @@ function Workspace({ children }: { children: React.ReactNode }) {
         </div>
         <div className="content" key={space.id}>
           {!current || can(current[3]) ? (
-            children
+            <div className="page" key={path}>
+              {children}
+            </div>
           ) : (
             <div className="restricted" role="status">
               <Lock />

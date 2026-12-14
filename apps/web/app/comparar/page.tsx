@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, X } from "lucide-react";
 import { api, ApiError, dateTime, describe } from "../api";
+import { SkeletonRows } from "../ui";
 import Evidence, { place, type Citation, type Resolved } from "../evidence";
 import { useSession } from "../session";
 
@@ -131,7 +132,7 @@ export default function ComparePage() {
               ))}
             </select>
           </label>
-          <button className="secondary" aria-label="Intercambiar revisiones" title="Intercambiar" onClick={swap}>
+          <button className="secondary" aria-label="Intercambiar revisiones" data-tip="Intercambiar" onClick={swap}>
             <ArrowLeftRight />
           </button>
           <label>
@@ -153,7 +154,7 @@ export default function ComparePage() {
         </p>
       )}
       {from && from === to && <p role="status">Elige dos revisiones distintas.</p>}
-      {busy && !result && <p role="status">Comparando…</p>}
+      {busy && !result && <SkeletonRows rows={4} variant="card" label="Comparando…" />}
       {result && (
         <div role="region" className="compare" aria-label={`Cambios de ${label(from)} a ${label(to)}`} aria-busy={busy}>
           <p role="status" className="compare-stats">

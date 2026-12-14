@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, dateTime, describe } from "../api";
 import { useSession } from "../session";
+import { SkeletonRows } from "../ui";
 
 type Event = { id: number; at: string; actorEmail?: string; action: string; target?: string };
 
@@ -57,6 +58,7 @@ export default function Audit() {
           </div>
         ))}
       </div>
+      {!events && !error && <SkeletonRows rows={8} variant="line" label="Cargando la auditoría…" />}
     </>
   );
 }

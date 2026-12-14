@@ -13,6 +13,13 @@
   --brand: #ea5327;
   --radius: 8px;
   --gutter: clamp(20px, 3vw, 56px);
+  /* Motion: short, eased, and off with prefers-reduced-motion (end of file). */
+  --fast: 120ms;
+  --base: 200ms;
+  --slow: 320ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-float: 0 10px 30px -12px #18191933, 0 2px 6px #18191914;
   font:
     14px/1.5 Geist,
     Arial,
@@ -893,21 +900,28 @@ footer .who small {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.switch {
-  position: relative;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
+footer .who > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.switch:focus-within {
-  outline: 2px solid var(--accent);
-}
-footer > button {
-  padding: 8px;
-  border-radius: 6px;
+footer .account {
   color: var(--soft);
 }
-footer > button:hover {
+footer .account[aria-expanded="true"] {
   background: var(--hover);
+  color: var(--ink);
+}
+footer {
+  position: relative;
+}
+footer .menu-anchor {
+  position: static;
+}
+footer .menu {
+  left: 12px;
+  right: 12px;
+  min-width: 0;
 }
 .sr-only {
   position: absolute;
@@ -2070,4 +2084,674 @@ main p.diff {
 }
 .op-failure {
   padding-left: 16px;
+}
+
+/* ===================== Motion and shared components ===================== */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@keyframes slide-left {
+  from { transform: translateX(-100%); }
+}
+@keyframes slide-right {
+  from { transform: translateX(100%); }
+}
+@keyframes indeterminate {
+  from { transform: translateX(-100%) scaleX(0.4); }
+  to { transform: translateX(250%) scaleX(0.4); }
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+@keyframes dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Interactive surfaces ease their colour, never their layout. */
+a,
+button,
+.secondary,
+.primary,
+.field,
+.search,
+.filter,
+.record,
+.row,
+.cite,
+.hit,
+.composer > div,
+.folder-node,
+.verdict,
+.ghost {
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    opacity var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled),
+.ghost:active:not(:disabled),
+.row-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.search:focus-within,
+.field:focus-visible {
+  box-shadow: 0 0 0 4px #b63d1a14;
+}
+nav a svg {
+  transition: transform var(--base) var(--ease-out);
+}
+nav a:hover svg {
+  transform: translateX(1px) scale(1.06);
+}
+
+/* Each page enters softly; lists cascade their first rows. */
+.page {
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.page .record,
+.page .job,
+.page .folder-node,
+.page .row {
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.page .record:nth-child(-n + 12),
+.page .job:nth-child(-n + 12) {
+  animation-delay: calc(var(--n, 0) * 24ms);
+}
+.page .record:nth-child(2) { --n: 1; }
+.page .record:nth-child(3) { --n: 2; }
+.page .record:nth-child(4) { --n: 3; }
+.page .record:nth-child(5) { --n: 4; }
+.page .record:nth-child(6) { --n: 5; }
+.page .record:nth-child(7) { --n: 6; }
+.page .record:nth-child(8) { --n: 7; }
+.page .job:nth-child(2) { --n: 1; }
+.page .job:nth-child(3) { --n: 2; }
+.page .job:nth-child(4) { --n: 3; }
+.page .job:nth-child(5) { --n: 4; }
+.restricted {
+  animation: rise var(--slow) var(--ease-out) both;
+}
+
+/* Notices and alerts appear where the action happened. */
+main p.notice:not([hidden]),
+.notice:not([hidden]),
+main p[role="alert"],
+.evidence {
+  animation: rise var(--base) var(--ease-out) both;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.notice[hidden] {
+  display: none;
+}
+.notice .progress {
+  flex: 1 0 100%;
+}
+
+/* Dialogs: fade and lift on open, reverse on close (Chromium/Firefox/Safari 17.5+). */
+dialog {
+  box-shadow: var(--shadow-float);
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition:
+    opacity var(--base) var(--ease),
+    transform var(--base) var(--ease-out),
+    overlay var(--base) allow-discrete,
+    display var(--base) allow-discrete;
+}
+dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+dialog::backdrop {
+  background: #18191900;
+  backdrop-filter: blur(0);
+  transition:
+    background-color var(--base) var(--ease),
+    backdrop-filter var(--base) var(--ease),
+    overlay var(--base) allow-discrete,
+    display var(--base) allow-discrete;
+}
+dialog[open]::backdrop {
+  background: #18191955;
+  backdrop-filter: blur(2px);
+}
+@starting-style {
+  dialog[open]::backdrop {
+    background: #18191900;
+    backdrop-filter: blur(0);
+  }
+}
+
+/* Mobile panels slide from their side. */
+@media (max-width: 950px) {
+  aside.open {
+    animation: slide-left var(--slow) var(--ease-out);
+  }
+  section.open {
+    animation: slide-right var(--slow) var(--ease-out);
+  }
+}
+
+/* Spinner */
+.spinner {
+  animation: spin 0.8s linear infinite;
+  flex: none;
+}
+button .spinner {
+  width: 16px;
+  height: 16px;
+}
+.gate[aria-busy="true"] {
+  color: var(--brand);
+}
+.boot {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  color: var(--soft);
+  font-size: 13px;
+  animation: fade var(--slow) var(--ease) 150ms both;
+}
+.boot .logo {
+  width: 34px;
+  height: 34px;
+  animation: dot 1.4s ease-in-out infinite;
+}
+
+/* Skeletons */
+.skeleton-list {
+  display: grid;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 61px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+  animation: fade var(--base) var(--ease) both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+.skeleton-list.card .skeleton-row {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 10px;
+  padding: 16px;
+}
+.skeleton-list.line .skeleton-row {
+  min-height: 36px;
+  border: 0;
+}
+.sk {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #efeeea 0%, #f7f7f4 40%, #efeeea 80%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.sk-lines {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+.sk-sub {
+  height: 9px;
+}
+.sk-icon {
+  width: 30px;
+  height: 34px;
+  border-radius: 4px;
+  flex: none;
+}
+.sk-end {
+  width: 70px;
+  flex: none;
+}
+
+/* Empty states */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 48px 20px;
+  margin-top: 8px;
+  border: 1px dashed #dcdbd6;
+  border-radius: 12px;
+  color: var(--soft);
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.empty-state.compact {
+  padding: 26px 16px;
+}
+.empty-state b {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 580;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  color: var(--soft);
+}
+.empty-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.empty-text {
+  max-width: 42ch;
+  font-size: 13px;
+}
+.empty-action {
+  margin-top: 10px;
+}
+
+/* Progress */
+.progress {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.progress.slim {
+  height: 2px;
+  margin-top: 6px;
+  max-width: 220px;
+}
+.progress > span {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  border-radius: inherit;
+  transform-origin: left;
+  transition: transform var(--base) var(--ease);
+}
+.progress.indeterminate > span {
+  animation: indeterminate 1.3s var(--ease) infinite;
+}
+
+/* Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 520;
+  line-height: 1.5;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.badge[data-dot]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge.ok { color: #1d6b43; border-color: #cfe5d8; background: #f3faf6; }
+.badge.warn { color: #8a5a0b; border-color: #efdcb8; background: #fdf8ef; }
+.badge.danger { color: var(--accent); border-color: #efcfc4; background: #fdf6f3; }
+.badge.info { color: #2d5a94; border-color: #cddbee; background: #f4f8fd; }
+
+/* Tooltips: data-tip on icon buttons (the aria-label already names them). */
+/* Zero specificity: absolutely placed row actions keep their position. */
+:where([data-tip]) {
+  position: relative;
+}
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #222321;
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+  transition:
+    opacity var(--fast) var(--ease),
+    translate var(--fast) var(--ease);
+}
+[data-tip][data-tip-side="left"]::after {
+  left: auto;
+  right: 0;
+  translate: 0 2px;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  opacity: 1;
+  translate: -50% 0;
+  transition-delay: 350ms;
+}
+[data-tip][data-tip-side="left"]:hover::after,
+[data-tip][data-tip-side="left"]:focus-visible::after {
+  translate: 0 0;
+}
+[data-tip]:disabled::after {
+  display: none;
+}
+@media (hover: none) {
+  [data-tip]::after {
+    display: none;
+  }
+}
+
+/* Toasts */
+.toasts {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 10px 11px 14px;
+  border-radius: 10px;
+  background: #222321;
+  color: white;
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+  animation: pop var(--base) var(--ease-out) both;
+  transition:
+    opacity 160ms var(--ease),
+    transform 160ms var(--ease);
+}
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.toast > svg {
+  color: #8fd3ad;
+}
+.toast.info > svg {
+  color: #a9c6ef;
+}
+.toast.error > svg {
+  color: #f3a68c;
+}
+.toast span {
+  flex: 1;
+  font-size: 13px;
+}
+.toast button {
+  padding: 4px;
+  border-radius: 6px;
+  opacity: 0.7;
+}
+.toast button:hover {
+  opacity: 1;
+  background: #ffffff1a;
+}
+@media (max-width: 640px) {
+  .toasts {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
+  }
+}
+
+/* Menu */
+.menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  z-index: 20;
+  min-width: 230px;
+  padding: 6px;
+  display: grid;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-float);
+  animation: pop var(--fast) var(--ease-out) both;
+}
+.menu.up {
+  bottom: calc(100% + 8px);
+  transform-origin: bottom right;
+}
+.menu.down {
+  top: calc(100% + 6px);
+  transform-origin: top right;
+}
+.menu button {
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-weight: 480;
+  width: 100%;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.menu button small {
+  margin-left: auto;
+}
+.menu [aria-checked="true"] {
+  font-weight: 600;
+}
+.menu [aria-checked="true"]::after {
+  content: "";
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.menu .danger svg {
+  color: var(--accent);
+}
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 6px 4px;
+}
+.menu-heading {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+}
+
+/* Segmented filters: the underline glides instead of jumping. */
+.tabs button {
+  position: relative;
+  border-bottom: 0;
+}
+.tabs button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--brand);
+  transform: scaleX(0);
+  transition: transform var(--base) var(--ease-out);
+}
+.tabs [aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+.tabs button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+/* Chat: messages arrive, the answer types, the wait shows dots. */
+.question,
+.answer,
+.action,
+.thread .empty {
+  animation: rise var(--base) var(--ease-out) both;
+}
+.cites li {
+  animation: rise var(--base) var(--ease-out) both;
+}
+.cites li:nth-child(2) { animation-delay: 50ms; }
+.cites li:nth-child(3) { animation-delay: 100ms; }
+.cites li:nth-child(4) { animation-delay: 150ms; }
+.cite:hover {
+  border-left-color: var(--accent);
+  transform: translateX(2px);
+}
+.typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+}
+.typing i {
+  display: inline-flex;
+  gap: 3px;
+}
+.typing i span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dot 1.2s ease-in-out infinite;
+}
+.typing i span:nth-child(2) { animation-delay: 0.15s; }
+.typing i span:nth-child(3) { animation-delay: 0.3s; }
+.answer[aria-busy="true"] > p:not(.note)::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: blink 1s steps(1) infinite;
+}
+.composer .primary:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+/* Rows in progress show a thin bar under their state. */
+.name .state .progress {
+  margin-top: 5px;
+}
+
+/* Reduced motion: keep state changes, drop movement. Spinners slow down instead of stopping. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  .spinner {
+    animation: spin 2.4s linear infinite !important;
+  }
+  .progress.indeterminate > span {
+    animation: none !important;
+    transform: none;
+    opacity: 0.35;
+  }
+  .sk {
+    animation: none !important;
+  }
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after {
+    transition-delay: 0ms !important;
+  }
+}
+.action-head .badge {
+  margin-left: auto;
+}
+.thread .empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 40px 12px 0;
+}
+.thread .empty p {
+  max-width: 34ch;
+  margin: 0;
+}
+.copy-ref {
+  height: 32px;
+  padding: 0 12px;
+  margin: 4px 0 12px;
+  font-size: 13px;
+}
+.compare[aria-busy="true"] { opacity: 0.55; transition: opacity var(--base) var(--ease); }
+.toasts[popover] {
+  inset: auto 20px 20px auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+@media (max-width: 640px) {
+  .toasts[popover] {
+    inset: auto 16px 16px 16px;
+  }
+}
+.copy-row {
+  margin-top: 8px;
 }

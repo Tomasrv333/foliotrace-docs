@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { File, Folder, FolderOpen, FolderPlus, Inbox, Library, MoveRight } from "lucide-react";
 import { api, describe } from "../api";
+import { EmptyState, SkeletonRows } from "../ui";
 import { useSession } from "../session";
 
 type FolderRow = { key: string; label: string; parent: string | null; active: boolean; sort: number; documents: number; total: number };
@@ -177,6 +178,7 @@ export default function Folders() {
               </button>
             </li>
           </ul>
+          {!tree && !error && <SkeletonRows rows={3} variant="line" label="Cargando carpetas…" />}
           <ul className="folder-root">
             {(children.get(null) ?? []).map(node)}
           </ul>
@@ -282,7 +284,12 @@ export default function Folders() {
               </span>
             </div>
           ))}
-          {docs && !docs.length && <p role="status">No hay documentos aquí.</p>}
+          {!docs && !error && <SkeletonRows rows={4} label="Cargando documentos…" />}
+          {docs && !docs.length && (
+            <EmptyState icon={FolderOpen} title="No hay documentos aquí." compact>
+              {canMove ? "Selecciona documentos en otra carpeta y muévelos a esta." : "Cuando alguien mueva documentos a esta carpeta aparecerán aquí."}
+            </EmptyState>
+          )}
         </div>
       </div>
     </>

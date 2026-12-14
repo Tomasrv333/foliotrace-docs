@@ -4,6 +4,7 @@ import { ChevronRight, Download } from "lucide-react";
 import { api, dateTime, describe } from "../api";
 import { useSession } from "../session";
 import { Trace, kindNames, type EvalCase } from "../review";
+import { SkeletonRows } from "../ui";
 
 type Cases = { total: number; kinds: Record<string, number>; cases: EvalCase[] };
 const filters = [
@@ -105,6 +106,7 @@ export default function Evaluation() {
           </li>
         ))}
       </ul>
+      {!data && !error && <SkeletonRows rows={4} variant="row" label="Cargando los casos…" />}
     </>
   );
 }
