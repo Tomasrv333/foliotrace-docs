@@ -261,6 +261,14 @@ DOCS=6 PAGES=3 QUERIES=40 GENERATE=2 OUT=out/scale-ci evals/scale/run.sh   # ver
 
 Escribe out/scale/scale.json, scale-ingest.jsonl, stats.jsonl (`docker stats`) y cost.md con la proyección por opción de D5. Los precios viven en evals/scale/precios.json con fecha y fuente; al cambiarlos basta `python evals/scale/cost.py --report out/scale/scale.json --prices evals/scale/precios.json --out out/scale`. Resultados de la corrida de referencia en evals/runs/scale-500.json y decisión en docs/adr/011-escala-costo-r3.md.
 
+La búsqueda del chat y de la biblioteca usa un índice HNSW por modelo de embeddings (infra/018.sql, docs/adr/018-hnsw-por-modelo.md). El worker lo crea con `folio_vector_index` al publicar el primer documento de un modelo y al activar una reindexación; el servicio `db` necesita `shm_size` para construirlo en paralelo. El parser da a cada archivo `FOLIO_PARSE_SECONDS` (120) más `FOLIO_PARSE_SECONDS_PER_PAGE` (3) segundos de CPU por página, así que un escaneo de 300 páginas ya no se rechaza. Para comprobar que el plan usa el índice y medir la diferencia:
+
+~~~sh
+docker compose run --rm -e DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@db/folio -v ./evals:/evals worker \
+  python /evals/scale/hnsw.py --fragments 97500 --out /evals/runs/scale-hnsw.json
+FOLIO_TEST_DATABASE="Host=127.0.0.1;Username=postgres;Password=$POSTGRES_PASSWORD;Database=folio" dotnet run --project apps/api/Tests
+~~~
+
 ## Ensayo H0.1
 
 Con la base migrada, desde la raíz:

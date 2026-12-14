@@ -64,6 +64,21 @@ def lock_model(conn, space: str, model: str):
         raise RuntimeError(INDEX_SWITCHED)
 
 
+def ensure_index(conn, model: str, dims: int) -> str | None:
+    """R3: the model's HNSW index (infra/018.sql), built if it is missing (a cheap lookup otherwise). Returns its name,
+    or None when the model cannot have one (over 2 000 dimensions) or the database is older.
+    A failure only costs speed (searches fall back to the exact scan), so it is logged, not raised.
+    Run it outside other transactions: the build blocks writes to fragment while it lasts."""
+    try:
+        with conn.transaction():
+            return conn.execute("SELECT folio_vector_index(%s, %s)", (model, int(dims))).fetchone()[0]
+    except psycopg.errors.UndefinedFunction:
+        return None
+    except Exception as e:
+        log.warning("vector index for %s/%s: %s", model, dims, type(e).__name__)
+        return None
+
+
 def coverage(conn, space: str, model: str) -> tuple[int, int]:
     """(fragments of the space, fragments without a vector of `model`)."""
     total = conn.execute("SELECT count(*) FROM fragment WHERE space=%s", (space,)).fetchone()[0]
@@ -180,6 +195,11 @@ def switch(conn, space: str, run_id: str) -> str:
         _audit(conn, space, "index.activated", actor,
                {"run": run_id, "model": model, "previous": previous, "fragments": total})
     log.info("reindex %s: space %s now on %s", run_id, space, model)
+    # R3: the new model answers from its own HNSW index; build it now if no space used it yet.
+    dims = conn.execute("SELECT dims FROM fragment WHERE space=%s AND model=%s AND dims IS NOT NULL LIMIT 1",
+                        (space, model)).fetchone()
+    if dims:
+        ensure_index(conn, model, dims[0])
     return "active"
 
 

@@ -177,8 +177,9 @@ def phase_ingest(a, report):
         doc_total_s=dict(native=dist([r["total_s"] for r in native]), scanned=dist([r["total_s"] for r in scanned])),
         per_page_s=dict(native={k: per_page(native, k) for k in ("parse_s", "embed_s", "db_s")},
                         scanned={k: per_page(scanned, k) for k in ("parse_s", "embed_s", "db_s")}),
-        parse_limit_s=jobs.LIMITS["seconds"] * 2,
-        parse_over_half_limit=sum(1 for r in ok if r["parse_s"] > jobs.LIMITS["seconds"]),
+        # Wall-clock limit of each parse (twice its CPU budget, which grows with its pages since R3).
+        parse_limit_s=dict(base=jobs.budget(0) * 2, per_page=jobs.LIMITS["seconds_per_page"] * 2),
+        parse_over_half_limit=sum(1 for r in ok if r["parse_s"] > jobs.budget(r["pages"])),
     )
     (Path(a.out) / "scale-ingest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
@@ -316,6 +317,11 @@ def overlap(exact: dict, results, k=10) -> float:
 def build_hnsw(conn, dims, model, memory="1GB") -> dict:
     """One partial index per embedding model: an HNSW index needs a fixed number of dimensions."""
     conn.execute("DROP INDEX IF EXISTS scale_hnsw")
+    # The product's own index of the model (infra/018.sql) has the same definition; drop it so the
+    # plans below can only use scale_hnsw. restore_index() rebuilds it after the measurement.
+    for (name,) in conn.execute("SELECT name FROM vector_index WHERE model=%s", (model,)).fetchall():
+        conn.execute(sql.SQL("DROP INDEX IF EXISTS {}").format(sql.Identifier(name)))
+        conn.execute("DELETE FROM vector_index WHERE name=%s", (name,))
     # pgvector builds much faster when the graph fits in maintenance_work_mem (session setting).
     conn.execute(sql.SQL("SET maintenance_work_mem = {}").format(sql.Literal(memory)))
     # A parallel build keeps the graph in shared memory, and Docker gives /dev/shm only 64 MB by
@@ -329,6 +335,11 @@ def build_hnsw(conn, dims, model, memory="1GB") -> dict:
     conn.execute("ANALYZE fragment")
     size = conn.execute("SELECT pg_relation_size('scale_hnsw')").fetchone()[0]
     return dict(build_s=round(build, 1), index_bytes=size, maintenance_work_mem=mem, m=16, ef_construction=64)
+
+
+def restore_index(conn, dims, model):
+    """The product's per-model HNSW index (infra/018.sql), as the worker leaves it after an import."""
+    conn.execute("SELECT folio_vector_index(%s, %s)", (model, int(dims)))
 
 
 def uses_index(a, embedder, dims, question, force=False) -> bool:
@@ -367,6 +378,7 @@ def phase_hnsw(a, report, embedder, dims, queries):
             report["hnsw"]["runs"] = hnsw_sweep(a, queries, embedder, dims, report["_exact"], a.hnsw_sample)
         finally:
             conn.execute("DROP INDEX IF EXISTS scale_hnsw")
+            restore_index(conn, dims, embedder.name)
 
 
 # ---------- x10 ----------
@@ -408,6 +420,7 @@ def phase_x10(a, report, embedder, dims, queries):
                 report["x10"]["hnsw"]["runs"] = hnsw_sweep(a, sample, embedder, dims, ref, a.x10_sample)
             finally:
                 conn.execute("DROP INDEX IF EXISTS scale_hnsw")
+                restore_index(conn, dims, embedder.name)
     finally:
         with psycopg.connect(a.dsn, autocommit=True) as conn, conn.transaction():
             conn.execute("UPDATE document SET active_version=NULL WHERE space=%s AND title LIKE '%%(copia)'", (SPACE,))
@@ -478,7 +491,7 @@ def main(argv=None) -> int:
                   corpus=dict(docs=manifest["docs"], pages=manifest["docs"] * manifest["pages"], scanned=manifest["scanned"],
                               seed=manifest["seed"], bytes=sum(f["bytes"] for f in manifest["files"]), queries=len(queries)),
                   host=dict(cpus=os.cpu_count(), python=platform.python_version(), machine=platform.machine()),
-                  limits=dict(parse_seconds=jobs.LIMITS["seconds"], parse_memory_mb=jobs.LIMITS["memory_mb"]),
+                  limits=dict(parse_seconds=jobs.LIMITS["seconds"], parse_seconds_per_page=jobs.LIMITS["seconds_per_page"], parse_memory_mb=jobs.LIMITS["memory_mb"]),
                   timings={})
     previous = out / "scale.json"
     if "ingest" not in phases and previous.exists():
