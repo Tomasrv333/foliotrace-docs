@@ -53,6 +53,7 @@ deploy/folio ps                 # estado y salud
 deploy/folio logs api           # últimas 200 líneas (JSON)
 deploy/folio up                 # aplicar cambios de deploy/.env o actualizar
 deploy/folio retention          # ejecutar ahora la retención y ver qué borró
+deploy/folio sources-keys       # credenciales selladas por cada clave de las fuentes
 ~~~
 
 Actualizar: `git pull && deploy/install.sh` (idempotente: construye, migra y reinicia). Hacer un respaldo antes.
@@ -89,6 +90,18 @@ Cada espacio responde con su modelo activo. Para pasar de un modelo a otro (por 
 
 Si un espacio queda en un modelo que la instancia ya no tiene configurado, su búsqueda responde 503 `index_model_unavailable` y sus importaciones se reintentan con `embedder_missing`: volver a configurarlo o reindexar ese espacio. La similitud mínima sigue al modelo activo mientras el espacio no haya publicado otro valor en Parámetros.
 
+### Rotación de la clave de las fuentes (F3)
+
+FOLIO_SOURCES_KEY sella (AES-256-GCM) los tokens de Google Drive de cada conexión. Cada credencial guarda el identificador de la clave que la selló (los 12 primeros caracteres hexadecimales de su SHA-256), nunca la clave. Rotarla no exige volver a autorizar las fuentes:
+
+1. Hacer un respaldo y copiar deploy/.env al gestor de secretos.
+2. `deploy/folio rotate-sources-key`: genera una clave nueva como FOLIO_SOURCES_KEY, mueve la actual a FOLIO_SOURCES_PREVIOUS_KEYS (separadas por comas), reinicia la API, resella en el acto y muestra el estado. Copiar la clave nueva al gestor de secretos.
+3. Desde ese momento solo la clave nueva sella; las anteriores solo abren. La API resella en segundo plano lo que quede (cada FOLIO_SOURCES_RESEAL_INTERVAL_MINUTES, 60 por defecto; la primera pasada a los 30 s del arranque) y audita cada conexión como `source.credential_resealed` con los identificadores de origen y destino.
+4. `deploy/folio sources-keys` muestra cuántas credenciales sella cada clave. Cuando `previousRemovable` es true, ninguna credencial depende de las anteriores: quitarlas de FOLIO_SOURCES_PREVIOUS_KEYS y `deploy/folio up`.
+5. Conservar cada clave retirada en el gestor de secretos mientras existan respaldos anteriores a la rotación: restaurar uno de ellos exige esa clave en FOLIO_SOURCES_PREVIOUS_KEYS (la API resella después con la primaria).
+
+Si `sources-keys` informa `unreadable` mayor que 0, hay credenciales selladas con una clave que la instancia no tiene (rol `missing`). La API no las abre ni las modifica: volver a poner esa clave en FOLIO_SOURCES_PREVIOUS_KEYS las recupera; si se perdió, esas conexiones deben autorizarse de nuevo en Fuentes. `deploy/folio sources-reseal` ejecuta una pasada de resellado a demanda.
+
 ## 4. Respaldo
 
 ~~~sh
@@ -102,7 +115,7 @@ Programarlo con cron (por ejemplo diario a las 02:00) y copiar la carpeta fuera 
 
 ## 5. Restauración
 
-Solo sobre una instalación vacía (servidor nuevo o después de `deploy/folio down -v`), con el deploy/.env original o al menos su FOLIO_SOURCES_KEY:
+Solo sobre una instalación vacía (servidor nuevo o después de `deploy/folio down -v`), con el deploy/.env original o al menos su FOLIO_SOURCES_KEY (si el respaldo es anterior a una rotación, la clave de entonces va en FOLIO_SOURCES_PREVIOUS_KEYS):
 
 ~~~sh
 deploy/folio restore backups/20261213T200000Z
@@ -123,7 +136,8 @@ Objetivos medidos en el ensayo con el corpus de ejemplo: instalación y restaura
 | Nadie puede entrar | GOOGLE_CLIENT_ID y la URI de redirección exacta; FOLIO_PUBLIC_ORIGIN con https detrás del proxy. |
 | Búsqueda responde `embedder_unavailable` | `deploy/folio logs embed`; el modelo debe estar en FOLIO_MODELS_DIR. |
 | Un secreto de integración se filtró | Revocar la integración en Administración (efecto inmediato) y crear otra. |
-| Se filtró deploy/.env | Rotar contraseñas (editar deploy/.env y `deploy/folio up`: migrate fija las de los roles; la de postgres con `ALTER ROLE postgres PASSWORD`), revocar integraciones y regenerar el cliente de Google. La rotación de FOLIO_SOURCES_KEY exige volver a autorizar las fuentes. |
+| Se filtró deploy/.env | Rotar contraseñas (editar deploy/.env y `deploy/folio up`: migrate fija las de los roles; la de postgres con `ALTER ROLE postgres PASSWORD`), revocar integraciones y regenerar el cliente de Google. Rotar FOLIO_SOURCES_KEY con `deploy/folio rotate-sources-key`, esperar `previousRemovable` en `deploy/folio sources-keys` y retirar la clave filtrada; como la base también pudo filtrarse, revocar y reautorizar las conexiones de Drive. |
+| `sources-keys` informa credenciales `unreadable` | Falta en FOLIO_SOURCES_PREVIOUS_KEYS la clave que las selló (ver Rotación de la clave de las fuentes). |
 | Disco lleno | Respaldos antiguos en backups/, imágenes viejas (`docker image prune`), logs de Docker. |
 
 ## 7. Pendiente de decisiones
