@@ -36,7 +36,7 @@ try {
   for (const width of [390, 1024, 1440]) {
     const { context, page } = await signIn(width, fixture.owner);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones", "papelera", "indice"]) {
+    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones", "papelera", "indice", "operacion"]) {
       const response = await page.goto(`${WEB}/${route}`);
       assert.equal(response.status(), 200);
       await page.locator(".content h1").waitFor();
@@ -47,6 +47,18 @@ try {
         await page.getByRole("radio", { name: /folio-lexical-hash-v1-512/ }).waitFor();
         assert(await button("Preparar índice").isDisabled(), "a model must be chosen first");
         if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/indice-${width}.png`, fullPage: true });
+      }
+      if (route === "operacion") {
+        // O2: tiles, one chart per measure with its table view, and the window switch.
+        await page.getByText("Importaciones listas").waitFor();
+        assert.equal(await page.locator(".op-chart").count(), 3);
+        await page.getByText("Por día", { exact: false }).waitFor();
+        await button("30 días").click();
+        await page.waitForFunction(() => document.querySelectorAll(".op-table tbody tr").length >= 30);
+        assert(await noOverflow(page), `overflow operacion 30 ${width}`);
+        await button("24 horas").click();
+        await page.getByText("Por hora", { exact: false }).waitFor();
+        if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/operacion-${width}.png`, fullPage: true });
       }
       if (!route) {
         await page.getByRole("searchbox").fill("¿Qué plazo tengo para registrar gastos?");

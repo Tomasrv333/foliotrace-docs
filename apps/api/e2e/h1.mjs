@@ -88,7 +88,7 @@ await check("invitación de un solo uso, ligada al destinatario y con rotación 
 const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
-    "sources.read", "sources.manage", "trash.read", "index.manage"],
+    "sources.read", "sources.manage", "trash.read", "index.manage", "operations.read"],
   editor: ["catalogs.read", "documents.read", "documents.write", "documents.move", "sources.read", "sources.import", "agent.actions.confirm",
     "documents.delete", "trash.read"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
@@ -154,6 +154,7 @@ const endpoints = [
   ["POST", "/index/rollback", "index.manage"],
   ["POST", `/index/runs/${randomUUID()}/activate`, "index.manage", undefined, "/index/runs/{run}/activate"],
   ["POST", `/index/runs/${randomUUID()}/cancel`, "index.manage", undefined, "/index/runs/{run}/cancel"],
+  ["GET", "/operations?days=1", "operations.read", undefined, "/operations"],
   // Papelera (unknown ids: allowed roles get 404, never 403)
   ["DELETE", `/documents/${randomUUID()}`, "documents.delete", undefined, "/documents/{document}"],
   ["GET", "/trash", "trash.read"],

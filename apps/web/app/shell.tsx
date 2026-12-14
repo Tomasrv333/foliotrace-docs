@@ -23,6 +23,7 @@ import {
   LogOut,
   Lock,
   Trash2,
+  Gauge,
 } from "lucide-react";
 
 // [url, name, icon, permission, administration]
@@ -38,6 +39,7 @@ const routes = [
   ["/auditoria", "Auditoría", ScrollText, "audit.read", true],
   ["/integraciones", "Integraciones", Plug, "integrations.manage", true],
   ["/indice", "Índice", Layers, "index.manage", true],
+  ["/operacion", "Operación", Gauge, "operations.read", true],
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
 
