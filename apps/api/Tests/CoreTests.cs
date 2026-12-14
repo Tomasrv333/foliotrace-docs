@@ -164,6 +164,39 @@ public class ReindexTests
         foreach (var role in new[] { Roles.Editor, Roles.Reader })
             Assert.Equal(Decision.Forbidden, Access.Authorize(role, Permission.IndexManage));
     }
+
+    [Fact]
+    public void Operation_metrics_are_read_by_owners_and_admins()
+    {
+        foreach (var role in new[] { Roles.Owner, Roles.Admin })
+            Assert.Equal(Decision.Allowed, Access.Authorize(role, Permission.OperationsRead));
+        foreach (var role in new[] { Roles.Editor, Roles.Reader })
+            Assert.Equal(Decision.Forbidden, Access.Authorize(role, Permission.OperationsRead));
+    }
+
+    [Fact]
+    public void Search_latency_buckets_and_quantiles()
+    {
+        Assert.Equal(0, Operations.Bucket(0));
+        Assert.Equal(0, Operations.Bucket(50));
+        Assert.Equal(1, Operations.Bucket(50.1));
+        Assert.Equal(Operations.BoundsMs.Count, Operations.Bucket(31000));
+        var counts = new long[Operations.Buckets];
+        Assert.Null(Operations.Quantile(counts, 0.5));
+        // 10 searches under 50 ms and 10 between 100 and 250 ms.
+        counts[0] = 10;
+        counts[2] = 10;
+        Assert.Equal(50, Operations.Quantile(counts, 0.5));
+        Assert.Equal(235, Operations.Quantile(counts, 0.95));
+        counts[^1] = 100;
+        Assert.Equal(30000, Operations.Quantile(counts, 0.95));
+        Assert.Throws<ArgumentException>(() => Operations.Quantile([1, 2], 0.5));
+        Assert.Equal("results", Operations.SearchOutcome(200, false));
+        Assert.Equal("empty", Operations.SearchOutcome(200, true));
+        Assert.Equal("invalid", Operations.SearchOutcome(422, false));
+        Assert.Equal("unavailable", Operations.SearchOutcome(503, false));
+        Assert.Equal("error", Operations.SearchOutcome(500, false));
+    }
 }
 
 [CollectionDefinition("calibration", DisableParallelization = true)]

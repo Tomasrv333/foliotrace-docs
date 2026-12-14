@@ -24,6 +24,7 @@ import {
   Lock,
   Trash2,
   ClipboardCheck,
+  Gauge,
 } from "lucide-react";
 
 // [url, name, icon, permission, administration]
@@ -40,6 +41,7 @@ const routes = [
   ["/integraciones", "Integraciones", Plug, "integrations.manage", true],
   ["/indice", "Índice", Layers, "index.manage", true],
   ["/evaluacion", "Evaluación", ClipboardCheck, "evals.read", true],
+  ["/operacion", "Operación", Gauge, "operations.read", true],
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
 

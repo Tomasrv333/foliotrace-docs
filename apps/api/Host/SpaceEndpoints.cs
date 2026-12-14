@@ -60,6 +60,7 @@ static partial class SpaceEndpoints
         MapChat(s);
         MapTraces(s);
         MapIndex(s);
+        MapOperations(s);
         MapFolders(s);
         MapActivity(s);
         ServiceEndpoints.MapClients(s, (route, permission) => route.Require(permission), http => http.Actor());
@@ -480,7 +481,11 @@ static partial class SpaceEndpoints
     }
 
     /// <summary>Library search, shared by the web route and the external API (/api/v1/search).</summary>
-    internal static async Task<IResult> Search(Db db, EmbedderSet embedders, Guid space, string? q, string? source, CancellationToken aborted)
+    /// <summary>Search of the app and of /api/v1 (kind api.search), timed into the space's operation metrics (O2).</summary>
+    internal static Task<IResult> Search(Db db, EmbedderSet embedders, Guid space, string? q, string? source, CancellationToken aborted, string kind = "search") =>
+        OperationStats.Timed(db, space, kind, aborted, found => SearchCore(db, embedders, space, q, source, aborted, found));
+
+    static async Task<IResult> SearchCore(Db db, EmbedderSet embedders, Guid space, string? q, string? source, CancellationToken aborted, Action<bool> found)
     {
         if (q is null || q.Trim().Length is 0 or > 500) return Invalid("invalid_query");
         if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Invalid("invalid_source");
@@ -521,6 +526,7 @@ static partial class SpaceEndpoints
             var results = hits.Where(h => h.hit.similarity >= minSimilarity)
                 .GroupBy(h => h.page).SelectMany(g => g.Take(2)).Select(h => h.hit)
                 .OrderByDescending(h => h.similarity).Take(topK).ToList();
+            found(results.Count > 0);
             return Results.Ok(new
             {
                 query = q, scope = source is null ? "space" : "source", source,
