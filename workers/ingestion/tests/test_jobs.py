@@ -205,13 +205,14 @@ class Jobs(unittest.TestCase):
         left = self.conn.execute("SELECT extract(epoch FROM lease_until-now()) FROM ingestion_job WHERE space=%s AND id=%s",
                                  (self.space, ids["job"])).fetchone()[0]
         self.assertGreater(left, 1)
-        # A worker that lost the job does not extend someone else's lease.
-        self.conn.execute("UPDATE ingestion_job SET leased_by='w2', lease_until=now() WHERE space=%s AND id=%s",
-                          (self.space, ids["job"]))
+        # A worker that lost the job does not touch the new holder's lease (kept long, so a running
+        # worker service does not take the job meanwhile).
+        held = self.conn.execute("UPDATE ingestion_job SET leased_by='w2', lease_until=now()+interval '5 hours' "
+                                 "WHERE space=%s AND id=%s RETURNING lease_until", (self.space, ids["job"])).fetchone()[0]
         with jobs.Heartbeat(self.conn, job, "w1", lease=3):
             time.sleep(1.2)
-        self.assertEqual(self.conn.execute("SELECT lease_until <= now() FROM ingestion_job WHERE space=%s AND id=%s",
-                                           (self.space, ids["job"])).fetchone()[0], True)
+        self.assertEqual(self.conn.execute("SELECT leased_by, lease_until FROM ingestion_job WHERE space=%s AND id=%s",
+                                           (self.space, ids["job"])).fetchone(), ("w2", held))
 
     def test_docx_publishes_its_fixed_view(self):
         ids = self.enqueue((EVALS / "h2.2" / "contrato.docx").read_bytes(), ext="docx")
