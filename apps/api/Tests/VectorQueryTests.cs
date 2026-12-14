@@ -1,4 +1,3 @@
-using System.Globalization;
 using FolioTrace.Core;
 using Npgsql;
 using Xunit;
@@ -77,16 +76,28 @@ public class VectorQueryTests
                 ("s", space));
             await Exec("UPDATE document SET active_version=md5(@s::text||'v'||substr(title,5))::uuid, " +
                        "deleted_at=CASE WHEN title='Doc 0' THEN now() END WHERE space=@s", ("s", space));
+            // Random vectors (seeded): well spread, so the approximate search can be compared to the exact one.
+            await Exec("SELECT setseed(0.42)");
             await Exec(
                 "INSERT INTO fragment(space,doc,version,id,body,location,embedding,page,model,dims) " +
                 "SELECT v.space, v.doc, v.id, md5(v.id::text||i)::uuid, 'texto', '{}', " +
-                $"(SELECT array_agg(sin(i * 7.31 + g * (1 + abs(hashtext(v.doc::text)) % 97) * 0.013)) FROM generate_series(1,{dims}) g)::vector, " +
+                $"(SELECT array_agg(random() - 0.5) FROM generate_series(1,{dims}) g WHERE g > i * 0 AND v.id IS NOT NULL)::vector, " +
                 $"1, @m, {dims} FROM document_version v, generate_series(1,100) i WHERE v.space=@s",
                 ("s", space), ("m", model));
             await Exec("SELECT folio_vector_index(@m, @n)", ("m", model), ("n", dims));
             await Exec("ANALYZE fragment");
 
-            var probe = string.Join(",", Enumerable.Range(1, dims).Select(g => Math.Sin(42 * 7.31 + g * 0.5).ToString("F6", CultureInfo.InvariantCulture)));
+            // The question is a visible fragment's own vector: it must come first, from the index too.
+            string target, probe;
+            await using (var pick = new NpgsqlCommand(
+                "SELECT f.id::text, f.embedding::text FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
+                "WHERE f.space=@s AND d.title='Doc 7' ORDER BY f.id LIMIT 1", conn))
+            {
+                pick.Parameters.AddWithValue("s", space);
+                await using var r = await pick.ExecuteReaderAsync();
+                await r.ReadAsync();
+                (target, probe) = (r.GetString(0), r.GetString(1).Trim('[', ']'));
+            }
             async Task<List<string>> Query(string sql)
             {
                 await using var tx = await conn.BeginTransactionAsync();
@@ -114,6 +125,8 @@ public class VectorQueryTests
             var fromIndex = await Query($"SELECT c.id FROM ({nearest}) c ORDER BY c.distance, c.id");
             var reference = await Query($"SELECT c.id FROM ({exact}) c ORDER BY c.distance, c.id");
             Assert.Equal(9, fromIndex.Count);
+            Assert.Equal(target, fromIndex[0]);
+            Assert.Equal(target, reference[0]);
             Assert.True(fromIndex.Intersect(reference).Count() >= 8, $"index {string.Join(",", fromIndex)} exact {string.Join(",", reference)}");
             var hidden = await Query($"SELECT count(*) FROM ({nearest.Replace("LIMIT @k", "LIMIT 5000")}) c " +
                                      "JOIN document d ON d.space=c.space AND d.id=c.doc WHERE d.deleted_at IS NOT NULL OR d.active_version<>c.version");
