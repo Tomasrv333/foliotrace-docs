@@ -1686,6 +1686,7 @@ main p.diff {
 }
 .record[data-actions="3"] .row-action:not(.trash):not(.compare) {
   right: 38px;
+}
 /* O2: Operación. Bars: blue for correct, red for errors (validated pair, 2 px gap between them). */
 .op-tiles {
   display: grid;
