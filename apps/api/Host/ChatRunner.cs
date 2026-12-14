@@ -193,7 +193,12 @@ sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioO
                 await Fail(ctx, run, "index_model_unavailable");
                 return;
             }
-            evidence = await Retrieve(ctx.Actor, embedder, question, scope, topK, floor);
+            var candidates = await Retrieve(ctx.Actor, embedder, question, scope, topK);
+            var selected = Traces.Select(candidates, floor, topK);
+            evidence = selected.Evidence;
+            // R2: what the retrieval looked at, so the person can see why the answer is what it is.
+            await StoreTrace(ctx, selected.Trace);
+            run["candidates"] = candidates.Count;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
@@ -337,7 +342,23 @@ sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioO
         await Emit(ctx, "navigation.suggested", new { type = "open_citation", citationId = ids[0] });
     }
 
-    async Task<IReadOnlyList<Evidence>> Retrieve(Actor actor, IEmbedder embedder, string question, ChatScope scope, int topK, double floor)
+    async Task StoreTrace(Context ctx, IReadOnlyList<TraceEntry> trace)
+    {
+        if (trace.Count == 0) return;
+        await Check(ctx);
+        await db.Space(ctx.Actor.Space, async tx =>
+        {
+            foreach (var t in trace)
+                await tx.Exec(
+                    "INSERT INTO chat_retrieval(space,message,rank,doc,version,fragment,page,similarity,n,reason) " +
+                    "VALUES (@s,@m,@r,@d,@v,@f,@p,@x,@n,@why)",
+                    ("s", ctx.Actor.Space), ("m", ctx.Reply), ("r", t.Rank), ("d", t.Candidate.Document), ("v", t.Candidate.Version),
+                    ("f", t.Candidate.Fragment), ("p", t.Candidate.Page), ("x", Math.Round(t.Candidate.Similarity, 4)), ("n", t.N), ("why", t.Reason));
+            return 0;
+        });
+    }
+
+    async Task<IReadOnlyList<Candidate>> Retrieve(Actor actor, IEmbedder embedder, string question, ChatScope scope, int topK)
     {
         if (LexicalHashEmbedder.Tokens(question).Count == 0) return [];
         var embedded = await embedder.EmbedQueryAsync(question);
@@ -351,14 +372,9 @@ sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioO
             "AND (@src::text IS NULL OR (@src::text='library' AND si.doc IS NULL) OR si.connection::text=@src::text) " +
             "AND (cardinality(@docs::uuid[]) = 0 OR f.doc = ANY(@docs::uuid[])) " +
             "ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
-            r => (Doc: r.GetGuid(0), Version: r.GetGuid(1), Fragment: r.GetGuid(2), Page: r.GetInt32(3), Body: r.GetString(4),
-                Title: r.GetString(5), Similarity: r.GetDouble(6)),
+            r => new Candidate(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetInt32(3), r.GetString(5), r.GetString(4), r.GetDouble(6)),
             ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("src", scope.Source), ("docs", scope.Documents), ("k", topK * 3)));
-        return hits.Where(h => h.Similarity >= floor)
-            .GroupBy(h => (h.Doc, h.Version, h.Page)).SelectMany(g => g.Take(2))
-            .OrderByDescending(h => h.Similarity).Take(topK)
-            .Select((h, i) => new Evidence(i + 1, h.Doc, h.Version, h.Fragment, h.Page, h.Title, h.Body, Math.Round(h.Similarity, 4)))
-            .ToList();
+        return hits;
     }
 
     // ---- Actions ---------------------------------------------------------------------------

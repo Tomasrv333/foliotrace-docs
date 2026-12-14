@@ -828,3 +828,79 @@ public class FolderTests
     public void The_unfiled_filter_is_not_a_valid_key() =>
         Assert.Equal("key", Catalogs.Validate(new CatalogEntry(Folders.Unfiled, "x", true, 0)));
 }
+
+public class TraceTests
+{
+    static readonly Guid DocA = Guid.Parse("00000000-0000-0000-0000-00000000000a");
+    static readonly Guid DocB = Guid.Parse("00000000-0000-0000-0000-00000000000b");
+    static readonly Guid Version = Guid.Parse("00000000-0000-0000-0000-0000000000f1");
+
+    static Candidate C(int i, Guid doc, int page, double similarity) =>
+        new(doc, Version, Guid.Parse($"00000000-0000-0000-0000-{i:D12}"), page, doc == DocA ? "A" : "B", $"texto {i}", similarity);
+
+    [Fact]
+    public void Trace_explains_every_candidate_and_matches_the_evidence()
+    {
+        // Ranked by similarity: three from page 1 of A (the third exceeds the page cap), one from B,
+        // one that exceeds topK and one under the floor.
+        var ranked = new[]
+        {
+            C(1, DocA, 1, 0.91), C(2, DocA, 1, 0.88), C(3, DocA, 1, 0.80), C(4, DocB, 2, 0.75),
+            C(5, DocB, 3, 0.70), C(6, DocB, 4, 0.40),
+        };
+        var (evidence, trace) = Traces.Select(ranked, floor: 0.5, topK: 3);
+        Assert.Equal([1, 2, 4], evidence.Select(e => int.Parse(e.Fragment.ToString()[^4..])));
+        Assert.Equal([1, 2, 3], evidence.Select(e => e.N));
+        Assert.Equal(
+            ["offered", "offered", "page_cap", "offered", "over_top_k", "below_floor"],
+            trace.Select(t => t.Reason));
+        Assert.Equal([1, 2, null, 3, null, null], trace.Select(t => t.N));
+        Assert.Equal([1, 2, 3, 4, 5, 6], trace.Select(t => t.Rank));
+        // Each offered entry carries the evidence number the generator saw for that fragment.
+        foreach (var t in trace.Where(t => t.N is not null))
+            Assert.Equal(t.Candidate.Fragment, evidence[t.N!.Value - 1].Fragment);
+    }
+
+    [Fact]
+    public void Nothing_above_the_floor_offers_nothing()
+    {
+        var (evidence, trace) = Traces.Select([C(1, DocA, 1, 0.2)], floor: 0.5, topK: 3);
+        Assert.Empty(evidence);
+        Assert.Equal("below_floor", Assert.Single(trace).Reason);
+    }
+
+    [Theory]
+    [InlineData("correct", "answered", "respondida", "answer_citing_same_documents")]
+    [InlineData("correct", "insufficient", "sin_evidencia", "abstain")]
+    [InlineData("incorrect", "answered", "respuesta_incorrecta", "different_answer")]
+    [InlineData("incorrect", "insufficient", "abstencion_indebida", "answer")]
+    public void Verdict_and_outcome_give_the_case_kind(string verdict, string outcome, string kind, string expectation)
+    {
+        Assert.Equal(kind, Feedback.Kind(verdict, outcome));
+        Assert.Equal(expectation, Feedback.Expectation(kind));
+    }
+
+    [Theory]
+    [InlineData("correct", "completed", "answered", null)]
+    [InlineData("incorrect", "completed", "insufficient", null)]
+    [InlineData("maybe", "completed", "answered", "invalid_verdict")]
+    [InlineData(null, "completed", "answered", "invalid_verdict")]
+    [InlineData("correct", "streaming", null, "not_evaluable")]
+    [InlineData("correct", "revoked", null, "not_evaluable")]
+    [InlineData("correct", "failed", "failed", "not_evaluable")]
+    [InlineData("correct", "completed", null, "not_evaluable")] // an agent action, not a question
+    public void Only_finished_answers_to_questions_can_be_marked(string? verdict, string state, string? outcome, string? error) =>
+        Assert.Equal(error, Feedback.Validate(verdict, "", "", state, outcome));
+
+    [Fact]
+    public void Long_notes_are_refused() =>
+        Assert.Equal("invalid_feedback", Feedback.Validate("incorrect", new string('x', 1001), "", "completed", "answered"));
+
+    [Theory]
+    [InlineData("owner", Decision.Allowed)]
+    [InlineData("admin", Decision.Allowed)]
+    [InlineData("editor", Decision.Forbidden)]
+    [InlineData("reader", Decision.Forbidden)]
+    public void Evaluation_cases_are_read_by_owner_and_admin(string role, Decision expected) =>
+        Assert.Equal(expected, Access.Authorize(role, Permission.EvalsRead));
+}

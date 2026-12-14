@@ -57,6 +57,10 @@ static partial class SpaceEndpoints
                 var proposals = await tx.Rows(
                     "SELECT p.message, " + ProposalFields + " FROM action_proposal p " + ProposalJoin + " WHERE p.conversation=@c ORDER BY p.created_at",
                     r => (Message: r.GetGuid(0), Proposal: ReadProposal(r, 1)), ("c", conversation));
+                // R2: the verdict the owner gave to each answer, shown again after a reload.
+                var verdicts = (await tx.Rows(
+                    "SELECT f.message, f.verdict FROM chat_feedback f JOIN chat_message m ON m.space=f.space AND m.id=f.message WHERE m.conversation=@c",
+                    r => (Message: r.GetGuid(0), Verdict: r.GetString(1)), ("c", conversation))).ToDictionary(v => v.Message, v => v.Verdict);
                 return Results.Ok(new
                 {
                     id = conversation, title,
@@ -65,6 +69,7 @@ static partial class SpaceEndpoints
                         m.id, m.role, m.body, m.state, m.scope, m.attachments, m.run, m.replyTo, m.error, m.createdAt, m.completedAt,
                         citations = citations.Where(c => c.Message == m.id).Select(c => c.Citation),
                         proposals = proposals.Where(p => p.Message == m.id).Select(p => p.Proposal),
+                        feedback = verdicts.GetValueOrDefault(m.id),
                     }),
                 });
             })).Require(Permission.DocumentsRead);
