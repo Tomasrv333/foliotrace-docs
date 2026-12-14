@@ -110,6 +110,7 @@ En Administración › Fuentes, un propietario o administrador crea conexiones: 
 Configuración de la API:
 
 - `Folio__Sources__Key`: 32 bytes en base64 que sellan (AES-GCM) los tokens de las conexiones. Guardarla fuera del repositorio y de la base; sin ella no se puede autorizar Drive.
+- `Folio__Sources__PreviousKeys` (F3): claves anteriores separadas por comas, que solo abren credenciales hasta que la API las resella con la primaria (cada `Folio__Sources__ResealIntervalMinutes`, 60 por defecto; 0 lo desactiva). `dotnet run --project apps/api/Host -- sources-keys` cuenta las credenciales por clave y `sources-reseal` resella a demanda. Prueba: `node apps/api/e2e/f3.mjs` con los servicios de h23.mjs.
 - `Folio__Sources__LocalRoots`: carpetas autorizadas, `nombre=/ruta;otro=/ruta`. Montarlas en modo lectura para el proceso de la API. Las conexiones guardan solo el nombre; no se siguen enlaces ni se sale de la raíz.
 - `Folio__Drive__ClientId`, `Folio__Drive__ClientSecret`, `Folio__Drive__ApiKey` y `Folio__Drive__AppId` habilitan Drive. Las URL (`AuthUrl`, `TokenUrl`, `RevokeUrl`, `UserInfoUrl`, `ApiBase`, `PickerUrl`) solo se definen para el simulador.
 

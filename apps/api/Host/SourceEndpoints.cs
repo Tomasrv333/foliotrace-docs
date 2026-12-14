@@ -142,7 +142,7 @@ static partial class SpaceEndpoints
                 if (c is null) return NotFound();
                 if (c.Provider != Providers.Drive) return Invalid("not_supported");
                 if (so.Drive is null) return Invalid("provider_not_configured");
-                if (so.Key is null) return Results.Json(new { error = "sources_key_missing" }, statusCode: 503);
+                if (so.Keys is null) return Results.Json(new { error = "sources_key_missing" }, statusCode: 503);
                 var (state, stateHash) = Tokens.New();
                 var verifier = Tokens.New().Token;
                 var challenge = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -159,15 +159,21 @@ static partial class SpaceEndpoints
             var found = await db.Space(actor.Space, async tx =>
             {
                 var c = await LoadConnection(tx, connection);
-                var sealedBytes = await tx.Row("SELECT sealed FROM source_credential WHERE connection=@c", r => (byte[])r[0], ("c", connection));
+                var sealedBytes = await tx.Row("SELECT sealed, key_id FROM source_credential WHERE connection=@c",
+                    r => (Blob: (byte[])r[0], KeyId: r.GetString(1)), ("c", connection));
                 return (Connection: c, Sealed: sealedBytes);
             });
             if (found.Connection is null) return NotFound();
             var revoked = false;
-            if (found.Sealed is not null && so.Key is not null && so.Drive is not null)
+            if (found.Sealed.Blob is not null && so.Keys is not null && so.Drive is not null)
             {
-                var credential = JsonNode.Parse(SecretBox.Open(so.Key, actor.Space, connection, found.Sealed))!;
-                revoked = await oauth.Revoke(credential["refresh"]?.GetValue<string>() ?? credential["access"]!.GetValue<string>(), ct);
+                // A credential sealed with a key this instance no longer has cannot be revoked at
+                // Google; it is still deleted here (the owner can revoke it in their Google account).
+                JsonNode? credential = null;
+                try { credential = JsonNode.Parse(so.Keys.Open(found.Sealed.KeyId, actor.Space, connection, found.Sealed.Blob)); }
+                catch (CryptographicException) { }
+                if (credential is not null)
+                    revoked = await oauth.Revoke(credential["refresh"]?.GetValue<string>() ?? credential["access"]!.GetValue<string>(), ct);
             }
             return await db.Space(actor.Space, async tx =>
             {
@@ -177,7 +183,7 @@ static partial class SpaceEndpoints
                 await tx.Exec("UPDATE source_connection SET state='disconnected' WHERE id=@c", ("c", connection));
                 // Copies already imported stay in the library under the space's rules.
                 await tx.Audit(actor.Space, actor.Account, "source.disconnected", $"source:{connection}",
-                    new { revokedAtProvider = revoked, hadCredential = found.Sealed is not null });
+                    new { revokedAtProvider = revoked, hadCredential = found.Sealed.Blob is not null });
                 return Results.Ok(Describe((await LoadConnection(tx, connection))!, true));
             });
         }).Require(Permission.SourcesManage);
@@ -264,11 +270,13 @@ static partial class SpaceEndpoints
     /// </summary>
     static async Task<string> AccessToken(Db db, SourceOptions so, DriveOAuth oauth, Actor actor, Guid connection, CancellationToken ct, bool force = false)
     {
-        if (so.Key is null || so.Drive is null) throw new SourceException("source_not_authorized");
-        var sealedBytes = await db.Space(actor.Space, tx => tx.Row("SELECT sealed FROM source_credential WHERE connection=@c", r => (byte[])r[0], ("c", connection)));
-        if (sealedBytes is null) throw new SourceException("source_not_authorized");
+        if (so.Keys is null || so.Drive is null) throw new SourceException("source_not_authorized");
+        var stored = await db.Space(actor.Space, tx => tx.Row("SELECT sealed, key_id FROM source_credential WHERE connection=@c",
+            r => (Blob: (byte[])r[0], KeyId: r.GetString(1)), ("c", connection)));
+        if (stored.Blob is null) throw new SourceException("source_not_authorized");
         JsonNode credential;
-        try { credential = JsonNode.Parse(SecretBox.Open(so.Key, actor.Space, connection, sealedBytes))!; }
+        // F3: opened with the key the row names (primary or a previous one still configured).
+        try { credential = JsonNode.Parse(so.Keys.Open(stored.KeyId, actor.Space, connection, stored.Blob))!; }
         catch (CryptographicException) { throw new SourceException("source_not_authorized"); }
         var expires = credential["expires"]?.GetValue<DateTimeOffset>() ?? DateTimeOffset.MinValue;
         if (!force && expires > DateTimeOffset.UtcNow.AddSeconds(60)) return credential["access"]!.GetValue<string>();
@@ -290,8 +298,9 @@ static partial class SpaceEndpoints
         var token = fresh["access_token"]!.GetValue<string>();
         credential["access"] = token;
         credential["expires"] = DateTimeOffset.UtcNow.AddSeconds(fresh["expires_in"]?.GetValue<int>() ?? 3600);
-        var resealed = SecretBox.Seal(so.Key, actor.Space, connection, credential.ToJsonString());
-        await db.Space(actor.Space, tx => tx.Exec("UPDATE source_credential SET sealed=@b WHERE connection=@c", ("b", resealed), ("c", connection)));
+        var resealed = so.Keys.Seal(actor.Space, connection, credential.ToJsonString());
+        await db.Space(actor.Space, tx => tx.Exec("UPDATE source_credential SET sealed=@b, key_id=@k WHERE connection=@c",
+            ("b", resealed.Sealed), ("k", resealed.KeyId), ("c", connection)));
         return token;
     }
 
@@ -483,14 +492,14 @@ static partial class SpaceEndpoints
                     ["access"] = access, ["refresh"] = tokens["refresh_token"]?.GetValue<string>(),
                     ["expires"] = DateTimeOffset.UtcNow.AddSeconds(tokens["expires_in"]?.GetValue<int>() ?? 3600),
                 };
-                var sealedBytes = SecretBox.Seal(so.Key!, pending.Space, pending.Connection, credential.ToJsonString());
+                var (sealedBytes, keyId) = so.Keys!.Seal(pending.Space, pending.Connection, credential.ToJsonString());
                 await db.Space(pending.Space, async tx =>
                 {
                     var before = await tx.Row("SELECT account_email, state FROM source_connection WHERE id=@c FOR UPDATE",
                         r => (Account: r.StringOrNull(0), State: r.GetString(1)), ("c", pending.Connection));
                     await tx.Exec("INSERT INTO source_credential(space,connection,sealed,key_id,scopes,created_by) VALUES (@s,@c,@b,@k,@sc,@a) " +
                                   "ON CONFLICT (space,connection) DO UPDATE SET sealed=@b, key_id=@k, scopes=@sc, created_by=@a, created_at=now()",
-                        ("s", pending.Space), ("c", pending.Connection), ("b", sealedBytes), ("k", so.KeyId), ("sc", scopes), ("a", me.Account));
+                        ("s", pending.Space), ("c", pending.Connection), ("b", sealedBytes), ("k", keyId), ("sc", scopes), ("a", me.Account));
                     // A disabled connection stays disabled; otherwise it becomes usable.
                     await tx.Exec("UPDATE source_connection SET account_email=@e, authorized_by=@a, authorized_at=now(), last_error=NULL, last_error_at=NULL, " +
                                   "state=CASE WHEN state='disabled' THEN 'disabled' ELSE 'active' END WHERE id=@c",

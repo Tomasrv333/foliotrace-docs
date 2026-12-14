@@ -92,6 +92,9 @@ builder.Services.AddSingleton<IDocumentSource, DriveSource>();
 builder.Services.AddSingleton<IDocumentSource, LocalFolderSource>();
 builder.Services.AddSingleton<SourceAdapters>();
 builder.Services.AddSingleton<DriveOAuth>();
+// F3: background resealing of source credentials after a key rotation.
+builder.Services.AddSingleton<SourceKeyRotation>();
+builder.Services.AddHostedService<SourceKeyRotationService>();
 // H5: sign-in state cookies are protected with keys that must survive restarts (deploy mounts a volume).
 if (config["Folio:DataProtectionKeys"] is { Length: > 0 } keys)
     builder.Services.AddDataProtection().SetApplicationName("foliotrace").PersistKeysToFileSystem(new DirectoryInfo(keys));
@@ -116,7 +119,7 @@ if (oidcEnabled)
 }
 builder.Services.AddAuthorization();
 
-if (args is [("invite" or "service-client" or "retention" or "db-check") and var command, ..])
+if (args is [("invite" or "service-client" or "retention" or "db-check" or "sources-keys" or "sources-reseal") and var command, ..])
 {
     await Cli.Run(command, builder.Build().Services, args[1..]);
     return 0;

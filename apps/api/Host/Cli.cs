@@ -11,6 +11,9 @@ using FolioTrace.Core;
 ///        Creates a service identity (M2M) and prints its client id and secret once.
 ///   … -- retention      Runs the retention sweep now and prints what it deleted.
 ///   … -- db-check       Prints the database role the API connects as and its privileges.
+/// F3:
+///   … -- sources-keys   Credentials sealed with each key (primary, previous, missing).
+///   … -- sources-reseal Reseals now every credential sealed with a previous key.
 /// </summary>
 static class Cli
 {
@@ -20,6 +23,8 @@ static class Cli
         "service-client" => ServiceClient(services, args),
         "retention" => RetentionNow(services),
         "db-check" => DbCheckNow(services),
+        "sources-keys" => Print(services.GetRequiredService<SourceKeyRotation>().Status()),
+        "sources-reseal" => Print(services.GetRequiredService<SourceKeyRotation>().Sweep()),
         _ => throw new ArgumentException("Unknown command " + command),
     };
 
@@ -41,6 +46,9 @@ static class Cli
         var result = await db.Space(space, tx => ServiceEndpoints.Create(tx, space, null, name!.Trim(), scopes));
         Console.WriteLine(JsonSerializer.Serialize(result, JsonSerializerOptions.Web));
     }
+
+    static async Task Print(Task<object> result) =>
+        Console.WriteLine(JsonSerializer.Serialize(await result, JsonSerializerOptions.Web));
 
     static async Task RetentionNow(IServiceProvider services) =>
         Console.WriteLine(JsonSerializer.Serialize(await services.GetRequiredService<Retention>().Sweep(), JsonSerializerOptions.Web));

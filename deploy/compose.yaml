@@ -87,6 +87,9 @@ services:
       Folio__DbPassword: ${FOLIO_API_DB_PASSWORD}
       Folio__Formats: ${FOLIO_FORMATS:-}
       Folio__Sources__Key: ${FOLIO_SOURCES_KEY:?Set FOLIO_SOURCES_KEY}
+      # F3: keys being rotated out (comma separated); only open, never seal.
+      Folio__Sources__PreviousKeys: ${FOLIO_SOURCES_PREVIOUS_KEYS:-}
+      Folio__Sources__ResealIntervalMinutes: ${FOLIO_SOURCES_RESEAL_INTERVAL_MINUTES:-60}
       Folio__Sources__LocalRoots: ${FOLIO_LOCAL_ROOTS:-}
       Folio__Telemetry__MetricsToken: ${FOLIO_METRICS_TOKEN:-}
       Folio__Api__RequestsPerMinute: ${FOLIO_API_REQUESTS_PER_MINUTE:-120}

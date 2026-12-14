@@ -10,10 +10,8 @@ using FolioTrace.Core;
 /// Source settings (H2.3). Local roots are authorized by the operator; Drive is enabled when a client
 /// is configured. The endpoints default to Google; the simulated Drive (infra/drive-dev.mjs) overrides them.
 /// </summary>
-sealed record SourceOptions(IReadOnlyDictionary<string, string> LocalRoots, DriveOptions? Drive, byte[]? Key)
+sealed record SourceOptions(IReadOnlyDictionary<string, string> LocalRoots, DriveOptions? Drive, SourceKeyring? Keys)
 {
-    public string? KeyId => Key is null ? null : Convert.ToHexStringLower(SHA256.HashData(Key))[..12];
-
     public static SourceOptions From(IConfiguration config)
     {
         var drive = config.GetSection("Folio:Drive");
@@ -26,15 +24,11 @@ sealed record SourceOptions(IReadOnlyDictionary<string, string> LocalRoots, Driv
                 U("RevokeUrl", "https://oauth2.googleapis.com/revoke"), U("UserInfoUrl", "https://openidconnect.googleapis.com/v1/userinfo"),
                 U("ApiBase", "https://www.googleapis.com"), drive["PickerUrl"] is { Length: > 0 } p ? new Uri(p) : null);
         }
-        byte[]? key = null;
-        if (config["Folio:Sources:Key"] is { Length: > 0 } k)
-        {
-            key = Convert.FromBase64String(k);
-            if (key.Length != 32) throw new InvalidOperationException("Folio:Sources:Key must be 32 bytes in base64");
-        }
+        // F3: one primary key seals; previous keys only open until the resealing moves everything.
+        var keys = SourceKeyring.From(config["Folio:Sources:Key"], config["Folio:Sources:PreviousKeys"]);
         var roots = LocalPaths.Roots(config["Folio:Sources:LocalRoots"])
             .ToDictionary(r => r.Key, r => Path.GetFullPath(r.Value));
-        return new SourceOptions(roots, d, key);
+        return new SourceOptions(roots, d, keys);
     }
 }
 
@@ -43,37 +37,6 @@ sealed record DriveOptions(string ClientId, string ClientSecret, string ApiKey, 
 {
     /// <summary>Simulated when a picker page is configured (development and CI only).</summary>
     public bool Simulated => PickerUrl is not null;
-}
-
-/// <summary>
-/// Seals connector credentials with AES-GCM. The connection is the associated data, so a sealed
-/// blob copied to another connection or space does not open.
-/// </summary>
-static class SecretBox
-{
-    public static byte[] Seal(byte[] key, Guid space, Guid connection, string plaintext)
-    {
-        var nonce = RandomNumberGenerator.GetBytes(12);
-        var data = Encoding.UTF8.GetBytes(plaintext);
-        var cipher = new byte[data.Length];
-        var tag = new byte[16];
-        using var aes = new AesGcm(key, 16);
-        aes.Encrypt(nonce, data, cipher, tag, Aad(space, connection));
-        return [.. nonce, .. tag, .. cipher];
-    }
-
-    public static string Open(byte[] key, Guid space, Guid connection, byte[] sealedBytes)
-    {
-        var nonce = sealedBytes.AsSpan(0, 12);
-        var tag = sealedBytes.AsSpan(12, 16);
-        var cipher = sealedBytes.AsSpan(28);
-        var data = new byte[cipher.Length];
-        using var aes = new AesGcm(key, 16);
-        aes.Decrypt(nonce, cipher, tag, data, Aad(space, connection));
-        return Encoding.UTF8.GetString(data);
-    }
-
-    static byte[] Aad(Guid space, Guid connection) => Encoding.ASCII.GetBytes($"folio.source/{space}/{connection}");
 }
 
 /// <summary>Streams a source into a quarantine file with a size limit, hashing and keeping the head for the signature check.</summary>
