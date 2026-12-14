@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, dateTime, describe, jobError } from "../api";
 import { useSession } from "../session";
+import { SkeletonRows } from "../ui";
 
 type Ms = number | null;
 type Search = {
@@ -378,6 +379,7 @@ export default function Operations() {
           </div>
         </>
       )}
+      {!data && !error && <SkeletonRows rows={4} variant="card" label="Cargando las métricas…" />}
     </>
   );
 }

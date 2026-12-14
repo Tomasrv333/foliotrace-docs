@@ -25,16 +25,37 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 }
 
 /** Raw upload of a file's bytes to the URL an upload session returned. */
-export async function putFile<T>(url: string, file: Blob): Promise<T> {
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: { "content-type": file.type || "application/octet-stream" },
-    body: file,
-    credentials: "same-origin",
+export async function putFile<T>(url: string, file: Blob, progress?: (percent: number) => void): Promise<T> {
+  if (!progress) {
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": file.type || "application/octet-stream" },
+      body: file,
+      credentials: "same-origin",
+    });
+    const data = (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : null;
+    if (!res.ok) throw new ApiError(res.status, data?.error ?? "error", data?.detail);
+    return data as T;
+  }
+  // fetch cannot report upload progress; XMLHttpRequest can, with the same request.
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (e) => e.lengthComputable && progress((e.loaded / e.total) * 100);
+    xhr.onerror = () => reject(new ApiError(0, "network"));
+    xhr.onload = () => {
+      const json = (xhr.getResponseHeader("content-type") ?? "").includes("json");
+      let data = null;
+      try {
+        data = json && xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {}
+      if (xhr.status < 200 || xhr.status >= 300) reject(new ApiError(xhr.status, data?.error ?? "error", data?.detail));
+      else resolve(data as T);
+    };
+    xhr.send(file);
   });
-  const data = (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : null;
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? "error", data?.detail);
-  return data as T;
 }
 
 export const roleNames: Record<string, string> = {

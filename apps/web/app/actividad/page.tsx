@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RotateCw } from "lucide-react";
+import { Inbox, RotateCw } from "lucide-react";
+import { Badge, EmptyState, SkeletonRows, Spinner } from "../ui";
 import { api, dateTime, describe, jobError } from "../api";
 import { useSession } from "../session";
 
@@ -140,15 +141,21 @@ export default function IngestionActivity() {
                 </small>
               ) : null}
             </div>
-            <span className="value" data-state={j.state === "done" ? "accepted" : j.state === "error" || j.state === "revoked" ? "revoked" : "pending"}>
-              {names[j.state]}
+            <span className="job-state">
+              <Badge
+                dot={!busy(j)}
+                tone={j.state === "done" ? "ok" : j.state === "error" ? "danger" : j.state === "revoked" ? "neutral" : "info"}
+              >
+                {busy(j) && <Spinner size={12} />}
+                {names[j.state]}
+              </Badge>
             </span>
             <span className="job-side">
               <span className="value date" title={`Creado ${dateTime(j.createdAt)}`}>
                 {dateTime(j.finishedAt ?? j.updatedAt)}
               </span>
               {canRetry && j.canRetry && (
-                <button className="row-action" aria-label={`Reintentar ${j.document.title} ${j.version.label ?? ""}`} title="Reintentar" onClick={() => retry(j)}>
+                <button className="row-action" aria-label={`Reintentar ${j.document.title} ${j.version.label ?? ""}`} data-tip="Reintentar" data-tip-side="left" onClick={() => retry(j)}>
                   <RotateCw />
                 </button>
               )}
@@ -161,8 +168,11 @@ export default function IngestionActivity() {
           Ver más antiguas
         </button>
       )}
+      {!data && !error && <SkeletonRows rows={5} variant="card" label="Cargando la actividad…" />}
       {data && !jobs.length && (
-        <p role="status">{filter ? `No hay importaciones en estado «${names[filter]}».` : "Todavía no hay importaciones en este espacio."}</p>
+        <EmptyState icon={Inbox} title={filter ? `No hay importaciones en estado «${names[filter]}».` : "Todavía no hay importaciones en este espacio."} compact>
+          {filter ? "Quita el filtro para ver todas." : "Cada archivo que se suba o importe aparecerá aquí con su estado."}
+        </EmptyState>
       )}
     </>
   );

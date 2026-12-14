@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { File, RotateCcw, Trash2, X } from "lucide-react";
 import { api, dateTime, describe } from "../api";
 import { useSession } from "../session";
+import { EmptyState, SkeletonRows, Spinner } from "../ui";
 
 type Item = {
   id: string;
@@ -135,7 +136,12 @@ export default function TrashPage() {
           </div>
         ))}
       </div>
-      {trash && trash.items.length === 0 && <p role="status">La papelera está vacía.</p>}
+      {!trash && !error && <SkeletonRows rows={3} label="Cargando la papelera…" />}
+      {trash && trash.items.length === 0 && (
+        <EmptyState icon={Trash2} title="La papelera está vacía.">
+          Lo que retires de la biblioteca quedará aquí {trash.trashDays} días antes de borrarse.
+        </EmptyState>
+      )}
       {purging && (
         <ConfirmPurge
           item={purging.item}
@@ -180,11 +186,13 @@ function ConfirmPurge({ item, confirm, close }: { item: Item; confirm: () => voi
           <button
             className="primary danger-fill"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => {
               setBusy(true);
               confirm();
             }}
           >
+            {busy && <Spinner />}
             Eliminar definitivamente
           </button>
         </div>

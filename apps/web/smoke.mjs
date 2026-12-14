@@ -140,6 +140,8 @@ try {
       if (width < 950) {
         await button("Chat").click();
         await page.locator("section").waitFor();
+        // The panel slides in: measure it once its entrance animation has finished.
+        await page.locator("section").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
         assert.equal((await page.locator("section").boundingBox()).width, width);
         await button("Cerrar").click();
         await button("Menú").click();
@@ -199,7 +201,8 @@ try {
     await page.goto(WEB + "/actividad");
     await page.getByRole("group", { name: "Filtrar por estado" }).waitFor();
     assert.equal(await page.getByRole("button", { name: /^Reintentar/ }).count(), 0);
-    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await page.getByRole("button", { name: "Cuenta y espacios" }).click();
+    await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
     await page.waitForURL(/\/ingresar/);
     await page.goto(WEB + "/");
     await page.waitForURL(/\/ingresar/);

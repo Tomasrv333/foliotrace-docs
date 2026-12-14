@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import, Trash2, Undo2, GitCompareArrows } from "lucide-react";
+import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import, Trash2, Undo2, GitCompareArrows, FileStack, SearchX, FilterX } from "lucide-react";
+import { EmptyState, Progress, SkeletonRows, Spinner } from "./ui";
 import { api, describe, jobError, putFile } from "./api";
 import ImportDialog from "./import";
 import Evidence, { place, type Citation, type Format, type Resolved } from "./evidence";
@@ -54,6 +55,9 @@ export default function Library() {
   const [target, setTarget] = useState<Doc | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState("");
+  const [sent, setSent] = useState<number | null>(null);
+  // Folder keys shown by their visible path ("Recursos humanos", "Operaciones / Turnos").
+  const [folders, setFolders] = useState<Map<string, string>>(new Map());
   const watching = useRef(new Map<string, string>());
   const [connections, setConnections] = useState<Connection[]>([]);
   const [source, setSource] = useState("");
@@ -71,6 +75,24 @@ export default function Library() {
       .then((d) => setConnections(d.connections))
       .catch(() => setConnections([]));
   }, [space.id, readSources]);
+
+  // A folder created elsewhere (Carpetas, the assistant) since the last read triggers a new read.
+  const unknownFolders = [...new Set(docs?.map((d) => d.folder).filter((f): f is string => !!f && !folders.has(f)))].sort().join(",");
+  useEffect(() => {
+    type Row = { key: string; label: string; parent: string | null };
+    api<{ folders: Row[] }>(`/spaces/${space.id}/folders`)
+      .then(({ folders: rows }) => {
+        const byKey = new Map(rows.map((f) => [f.key, f]));
+        const path = (key: string) => {
+          const names: string[] = [];
+          for (let at: string | null = key, guard = 0; at && guard < 10; at = byKey.get(at)?.parent ?? null, guard++)
+            names.unshift(byKey.get(at)?.label ?? at);
+          return names.join(" / ");
+        };
+        setFolders(new Map(rows.map((f) => [f.key, path(f.key)])));
+      })
+      .catch(() => setFolders(new Map()));
+  }, [space.id, unknownFolders]);
 
   const load = useCallback(async () => {
     try {
@@ -114,6 +136,7 @@ export default function Library() {
     setUploading(true);
     setError("");
     setNotice(`Subiendo «${file.name}»…`);
+    setSent(0);
     try {
       const session = await api<UploadSession>(`/spaces/${space.id}/uploads`, {
         method: "POST",
@@ -124,7 +147,8 @@ export default function Library() {
           document: into?.id,
         },
       });
-      await putFile(session.url, file);
+      await putFile(session.url, file, setSent);
+      setSent(null);
       const done = await api<Uploaded>(appPath(session.complete), { method: "POST" });
       if (done.reused) setNotice(`Ese archivo ya es la revisión ${done.label} de «${into?.title}». No se creó otra versión.`);
       else {
@@ -137,6 +161,7 @@ export default function Library() {
       setError(describe(e));
     } finally {
       setUploading(false);
+      setSent(null);
       setTarget(null);
       if (picker.current) picker.current.value = "";
     }
@@ -263,8 +288,8 @@ export default function Library() {
             </button>
           )}
           {can("documents.write") && (
-            <button className="secondary upload" disabled={uploading} onClick={() => pick(null)}>
-              <Upload />
+            <button className="secondary upload" disabled={uploading} aria-busy={uploading} onClick={() => pick(null)}>
+              {uploading ? <Spinner /> : <Upload />}
               Subir archivo
             </button>
           )}
@@ -294,7 +319,8 @@ export default function Library() {
           />
           <kbd>Ctrl K</kbd>
         </label>
-        <button className="secondary" disabled={busy}>
+        <button className="secondary" disabled={busy} aria-busy={busy}>
+          {busy && <Spinner />}
           Buscar
         </button>
         {connections.length > 0 && (
@@ -324,6 +350,7 @@ export default function Library() {
       )}
       <p role="status" className="notice" hidden={!notice}>
         {notice}
+        {sent !== null && <Progress value={sent} label="Progreso de la carga" />}
       </p>
       {retired && (
         <p role="status" className="notice trashed">
@@ -346,7 +373,9 @@ export default function Library() {
             </small>
           </h2>
           {results.insufficient ? (
-            <p role="status">No encontré evidencia suficiente en este espacio para esa búsqueda.</p>
+            <EmptyState icon={SearchX} title="No encontré evidencia suficiente en este espacio para esa búsqueda." compact>
+              Prueba con otras palabras o amplía la fuente.
+            </EmptyState>
           ) : (
             <ol>
               {results.results.map((hit, i) => (
@@ -396,13 +425,18 @@ export default function Library() {
                 <small className="sr-only"> · {doc.versions} revisiones</small>
                 {(doc.tags.length > 0 || doc.folder) && (
                   <small className="tags">
-                    {doc.folder && <span>Carpeta {doc.folder}</span>}
+                    {doc.folder && <span>Carpeta {folders.get(doc.folder) ?? doc.folder}</span>}
                     {doc.tags.map((t) => (
                       <span key={t}>#{t}</span>
                     ))}
                   </small>
                 )}
-                {working(doc) && <small className="state">Procesando {doc.latest.label}…</small>}
+                {working(doc) && (
+                  <small className="state">
+                    {doc.latest.jobState === "pending" ? "En cola" : "Procesando"} {doc.latest.label}…
+                    <Progress slim label={`Procesando ${doc.title}`} />
+                  </small>
+                )}
                 {doc.latest.state === "error" && (
                   <small className="state error">
                     Error en {doc.latest.label}: {jobError(doc.latest.error)}
@@ -424,14 +458,14 @@ export default function Library() {
           {doc.origin.kind !== "library" ? (
             canImport &&
             (doc.latest.state === "error" && doc.latest.job ? (
-              <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} title="Reintentar" onClick={() => retry(doc)}>
+              <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} data-tip="Reintentar" onClick={() => retry(doc)}>
                 <RotateCw />
               </button>
             ) : (
               <button
                 className="row-action"
                 aria-label={`Reimportar ${doc.title} desde ${doc.origin.name}`}
-                title={doc.origin.connectionState === "active" ? `Reimportar desde ${doc.origin.name}` : originNote(doc.origin) ?? ""}
+                data-tip={doc.origin.connectionState === "active" ? `Reimportar desde ${doc.origin.name}` : originNote(doc.origin) ?? undefined}
                 disabled={doc.origin.connectionState !== "active"}
                 onClick={() => reimport(doc)}
               >
@@ -440,14 +474,14 @@ export default function Library() {
             ))
           ) : can("documents.write") &&
             (doc.latest.state === "error" && doc.latest.job ? (
-              <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} title="Reintentar" onClick={() => retry(doc)}>
+              <button className="row-action" aria-label={`Reintentar la importación de ${doc.title}`} data-tip="Reintentar" onClick={() => retry(doc)}>
                 <RotateCw />
               </button>
             ) : (
               <button
                 className="row-action"
                 aria-label={`Subir nueva revisión de ${doc.title}`}
-                title="Nueva revisión"
+                data-tip="Nueva revisión"
                 disabled={uploading}
                 onClick={() => pick(doc)}
               >
@@ -460,7 +494,7 @@ export default function Library() {
               style={{ right: canTrash ? 76 : 0 }}
               href={`/comparar?documento=${doc.id}`}
               aria-label={`Comparar revisiones de ${doc.title}`}
-              title="Comparar revisiones"
+              data-tip="Comparar revisiones"
             >
               <GitCompareArrows />
             </Link>
@@ -469,7 +503,8 @@ export default function Library() {
             <button
               className="row-action trash"
               aria-label={`Mover ${doc.title} a la papelera`}
-              title="Mover a la papelera"
+              data-tip="Mover a la papelera"
+              data-tip-side="left"
               disabled={working(doc)}
               onClick={(e) => retire(doc, e.currentTarget)}
             >
@@ -481,12 +516,26 @@ export default function Library() {
       {importing && (
         <ImportDialog spaceId={space.id} spaceName={space.name} connections={usable} close={() => setImporting(false)} done={imported} />
       )}
-      {docs && !docs.length && source && <p role="status">Ningún documento de esta fuente.</p>}
+      {!docs && !error && <SkeletonRows rows={5} label="Cargando la biblioteca…" />}
+      {docs && !docs.length && source && (
+        <EmptyState icon={FilterX} title="Ningún documento de esta fuente." compact>
+          Elige otra fuente o vuelve a «Todas las fuentes».
+        </EmptyState>
+      )}
       {docs && !docs.length && !source && (
-        <p role="status">
-          Este espacio todavía no tiene documentos.
-          {can("documents.write") ? " Sube un PDF, DOCX, XLSX o una imagen para empezar." : ""}
-        </p>
+        <EmptyState
+          icon={FileStack}
+          title="Este espacio todavía no tiene documentos."
+          action={
+            can("documents.write") && (
+              <button className="secondary" onClick={() => pick(null)}>
+                <Upload /> Subir el primero
+              </button>
+            )
+          }
+        >
+          {can("documents.write") ? "Sube un PDF, DOCX, XLSX o una imagen para empezar." : "Cuando alguien suba un archivo aparecerá aquí."}
+        </EmptyState>
       )}
       {open && (
         <CitationDialog

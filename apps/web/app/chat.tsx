@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ArrowUpRight, Check, FileText, Library, Paperclip, Plus, ShieldAlert, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, Copy, FileText, Library, MessagesSquare, Paperclip, Plus, ShieldAlert, X } from "lucide-react";
+import { Badge, Spinner, useToast } from "./ui";
 import { api, ApiError, describe, putFile } from "./api";
 import Evidence, { type Resolved } from "./evidence";
 import AnswerReview from "./review";
@@ -333,16 +334,21 @@ export default function Assistant() {
             )}
           </select>
         </label>
-        <button className="ghost" onClick={reset} title="Nueva conversación" aria-label="Nueva conversación" disabled={messages.length === 0}>
+        <button className="ghost" onClick={reset} data-tip="Nueva conversación" data-tip-side="left" aria-label="Nueva conversación" disabled={messages.length === 0}>
           <Plus />
         </button>
       </div>
       <div className="thread" aria-live="polite">
         {messages.length === 0 && (
-          <p className="empty">
-            Pregunta a los documentos de {space.name}. Cada respuesta cita la versión y la página de su evidencia; si no la encuentra,
-            lo dice.
-          </p>
+          <div className="empty">
+            <span className="empty-icon" aria-hidden="true">
+              <MessagesSquare />
+            </span>
+            <p>
+              Pregunta a los documentos de {space.name}. Cada respuesta cita la versión y la página de su evidencia; si no la encuentra,
+              lo dice.
+            </p>
+          </div>
         )}
         {messages.map((m) =>
           m.role === "user" ? (
@@ -361,7 +367,16 @@ export default function Assistant() {
                   <Library /> {m.scopeLabel}
                 </small>
               )}
-              {m.state === "pending" && !m.body && <p className="note">Buscando evidencia…</p>}
+              {(m.state === "pending" || m.state === "streaming") && !m.body && (
+                <p className="note typing">
+                  <i aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </i>
+                  {m.state === "pending" ? "Buscando evidencia…" : "Redactando con la evidencia…"}
+                </p>
+              )}
               {m.body && <p className={m.insufficient ? "insufficient" : undefined}>{m.body}</p>}
               {m.citations.length > 0 && (
                 <ul className="cites" aria-label="Fuentes de la respuesta">
@@ -429,7 +444,7 @@ export default function Assistant() {
                   e.target.value = "";
                 }}
               />
-              <button type="button" className="ghost" aria-label="Adjuntar archivo" title="Adjuntar archivo" onClick={() => picker.current?.click()}>
+              <button type="button" className="ghost" aria-label="Adjuntar archivo" data-tip="Adjuntar archivo" onClick={() => picker.current?.click()}>
                 <Paperclip />
               </button>
             </>
@@ -448,8 +463,8 @@ export default function Assistant() {
               }
             }}
           />
-          <button type="submit" className="primary" aria-label="Enviar" disabled={busy || (!text.trim() && !file)}>
-            <ArrowUp />
+          <button type="submit" className="primary" aria-label="Enviar" aria-busy={busy} disabled={busy || (!text.trim() && !file)}>
+            {busy ? <Spinner /> : <ArrowUp />}
           </button>
         </div>
         <label className="check">
@@ -524,7 +539,14 @@ function ActionCard({ action: a, decide }: { action: Proposal; decide: (verb: "c
       <span className="action-head">
         {a.kind === "denied" ? <ShieldAlert /> : <Check />}
         <b>{actionVerb[a.action] ?? a.title}</b>
-        <small>{state}</small>
+        <Badge
+          dot
+          tone={
+            a.kind === "denied" ? "danger" : state === "Aplicada" ? "ok" : state === "Pendiente de confirmación" ? "warn" : "neutral"
+          }
+        >
+          {state}
+        </Badge>
       </span>
       {detail && <span>{detail}</span>}
       {a.reason && <small className="note">{reasonText[a.reason] ?? a.reason}</small>}
@@ -545,6 +567,7 @@ function ActionCard({ action: a, decide }: { action: Proposal; decide: (verb: "c
 
 function ChatCitationDialog({ spaceId, citation, close }: { spaceId: string; citation: ChatCitation; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const toast = useToast();
   const [resolved, setResolved] = useState<(Resolved & { quote: string }) | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -572,7 +595,22 @@ function ChatCitationDialog({ spaceId, citation, close }: { spaceId: string; cit
         {resolved && (
           <>
             <p className="note">Frase verificada: «{resolved.quote}»</p>
+
             <Evidence resolved={resolved} index={citation.n} />
+            <div className="copy-row">
+            <button
+              className="secondary copy-ref"
+              onClick={() => {
+                const reference = `[${citation.n}] ${citation.title} · ${resolved.label} · p. ${citation.page}: «${resolved.quote}»`;
+                navigator.clipboard
+                  ?.writeText(reference)
+                  .then(() => toast("Referencia copiada."))
+                  .catch(() => toast("No se pudo copiar la referencia.", "error"));
+              }}
+            >
+              <Copy /> Copiar referencia
+            </button>
+            </div>
           </>
         )}
       </div>

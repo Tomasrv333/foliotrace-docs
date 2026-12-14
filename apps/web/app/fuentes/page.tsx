@@ -4,6 +4,7 @@ import { Plus, History } from "lucide-react";
 import { api, dateTime, describe, errorText } from "../api";
 import { useSession } from "../session";
 import { OriginIcon, sourceErrorText, stateText, type Connection, type SourceList } from "../sources";
+import { SkeletonRows } from "../ui";
 
 type Event = { id: number; at: string; actorEmail: string | null; action: string; detail: Record<string, unknown> };
 const actionText: Record<string, string> = {
@@ -244,6 +245,7 @@ export default function Sources() {
           </button>
         </form>
       )}
+      {!data && !error && <SkeletonRows rows={3} variant="card" label="Cargando las fuentes…" />}
     </>
   );
 }

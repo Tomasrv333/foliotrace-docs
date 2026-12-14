@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Undo2, X, Zap } from "lucide-react";
 import { api, dateTime, describe } from "../api";
 import { useSession } from "../session";
+import { SkeletonRows } from "../ui";
 
 type Run = {
   id: string;
@@ -229,6 +230,7 @@ export default function IndexPage() {
         ))}
         {!index.runs.length && <p className="hint">Todavía no hubo cambios de modelo en este espacio.</p>}
       </div>
+      {!index && <SkeletonRows rows={3} variant="card" label="Cargando el índice…" />}
     </>
   );
 }
