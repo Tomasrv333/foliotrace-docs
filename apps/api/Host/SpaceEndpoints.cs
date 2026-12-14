@@ -62,6 +62,7 @@ static partial class SpaceEndpoints
         MapIndex(s);
         MapOperations(s);
         MapFolders(s);
+        MapCompare(s);
         MapActivity(s);
         ServiceEndpoints.MapClients(s, (route, permission) => route.Require(permission), http => http.Actor());
         s.MapGet("/audit", (HttpContext http, Db db, int? limit) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(

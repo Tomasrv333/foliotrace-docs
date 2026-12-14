@@ -114,6 +114,7 @@ const endpoints = [
   ["GET", `/documents/${doc}/versions/${sample.version}/file`, "documents.read", undefined, "/documents/{document}/versions/{version}/file"],
   ["GET", `/documents/${doc}/versions/${sample.version}/view`, "documents.read", undefined, "/documents/{document}/versions/{version}/view"],
   ["GET", `/documents/${doc}/versions`, "documents.read", undefined, "/documents/{document}/versions"],
+  ["GET", `/documents/${doc}/compare?from=${sample.version}&to=${randomUUID()}`, "documents.read", undefined, "/documents/{document}/compare"],
   ["POST", "/uploads", "documents.write", { filename: "notas.txt", size: 10 }],
   ["PUT", `/uploads/${randomUUID()}/content`, "documents.write", {}, "/uploads/{upload}/content"],
   ["POST", `/uploads/${randomUUID()}/complete`, "documents.write", undefined, "/uploads/{upload}/complete"],

@@ -200,7 +200,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
       <main inert={!!panel}>
         <div className="bar crumb">
           <Building2 />
-          {space.name} <ChevronRight /> <b>{current?.[1]}</b>
+          {space.name} <ChevronRight /> <b>{current?.[1] ?? (path === "/comparar" ? "Comparar revisiones" : "")}</b>
         </div>
         <div className="content" key={space.id}>
           {!current || can(current[3]) ? (

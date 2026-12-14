@@ -1154,6 +1154,90 @@
     ]
    }
   },
+  "/api/app/spaces/{space}/documents/{document}/compare": {
+   "get": {
+    "operationId": "compareVersions",
+    "responses": {
+     "200": {
+      "description": "Changes with context and regions in each version",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VersionComparison"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "A version is not ready (version_not_ready)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "versions_required or same_version",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "description": "U2: word-level text differences between two ready versions of the document, computed from their stored fragments. Each change carries the citable regions in each version (exact=false when that side only marks the position).",
+    "parameters": [
+     {
+      "name": "from",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ]
+   }
+  },
   "/api/app/spaces/{space}/uploads": {
    "post": {
     "operationId": "createUpload",
@@ -5374,6 +5458,183 @@
         },
         "answerErrors": {
          "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   "VersionComparison": {
+    "type": "object",
+    "required": [
+     "document",
+     "from",
+     "to",
+     "identical",
+     "stats",
+     "truncated",
+     "coarse",
+     "hunks"
+    ],
+    "properties": {
+     "document": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "title": {
+      "type": "string"
+     },
+     "from": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "format": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "words": {
+        "type": "integer"
+       }
+      }
+     },
+     "to": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "format": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "words": {
+        "type": "integer"
+       }
+      }
+     },
+     "identical": {
+      "type": "boolean"
+     },
+     "stats": {
+      "type": "object",
+      "properties": {
+       "removed": {
+        "type": "integer"
+       },
+       "added": {
+        "type": "integer"
+       },
+       "changes": {
+        "type": "integer"
+       }
+      }
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "More than 400 changes; only the first ones are listed"
+     },
+     "coarse": {
+      "type": "boolean",
+      "description": "Some stretch was too large to compare word by word and is shown as a full replacement"
+     },
+     "hunks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "n": {
+         "type": "integer"
+        },
+        "kind": {
+         "enum": [
+          "changed",
+          "added",
+          "removed"
+         ]
+        },
+        "removed": {
+         "type": "integer"
+        },
+        "added": {
+         "type": "integer"
+        },
+        "segments": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "op": {
+            "enum": [
+             "equal",
+             "delete",
+             "insert"
+            ]
+           },
+           "text": {
+            "type": "string"
+           }
+          }
+         }
+        },
+        "from": {
+         "type": "object",
+         "required": [
+          "exact",
+          "regions"
+         ],
+         "properties": {
+          "exact": {
+           "type": "boolean",
+           "description": "false: no words on this side, the region marks where the change sits"
+          },
+          "regions": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Citation"
+           }
+          }
+         }
+        },
+        "to": {
+         "type": "object",
+         "required": [
+          "exact",
+          "regions"
+         ],
+         "properties": {
+          "exact": {
+           "type": "boolean",
+           "description": "false: no words on this side, the region marks where the change sits"
+          },
+          "regions": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Citation"
+           }
+          }
+         }
         }
        }
       }

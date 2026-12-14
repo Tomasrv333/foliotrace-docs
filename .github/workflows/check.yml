@@ -90,6 +90,7 @@ jobs:
           node apps/api/e2e/u1.mjs
           node apps/api/e2e/trash.mjs
           node apps/api/e2e/r2.mjs
+          node apps/api/e2e/u2.mjs
           node apps/api/e2e/o2.mjs
       - working-directory: apps/web
         run: |
