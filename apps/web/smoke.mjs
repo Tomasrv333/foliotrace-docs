@@ -82,7 +82,9 @@ try {
         await answer.getByRole("button", { name: "Recuperación" }).click();
         const trace = answer.getByRole("region", { name: "Recuperación de la respuesta" });
         await trace.getByText("Citado").first().waitFor();
-        await trace.getByText(/candidatos · folio-lexical-hash-v1/).waitFor();
+        // Settings the answer ran with: candidates, embedding model, floor and top K.
+        const settings = await trace.locator(".note").first().innerText();
+        assert.match(settings, /^\d+ candidatos · .+ · piso \d+,\d{3} · top K \d+/, settings);
         await answer.getByRole("button", { name: "Correcta", exact: true }).click();
         await answer.getByText(/Marcada como correcta/).waitFor();
         assert.equal(await answer.getByRole("button", { name: "Correcta", exact: true }).getAttribute("aria-pressed"), "true");
