@@ -101,6 +101,8 @@ builder.Services.AddSingleton<Quota>();
 builder.Services.AddSingleton<Telemetry>();
 builder.Services.AddSingleton<Retention>();
 builder.Services.AddHostedService<RetentionService>();
+// O2: instance-wide ingestion gauges for /metrics.
+builder.Services.AddHostedService<IngestionGauges>();
 
 var oidc = config.GetSection("Folio:Oidc");
 var oidcEnabled = !string.IsNullOrEmpty(oidc["ClientId"]);

@@ -74,7 +74,7 @@ static class ServiceEndpoints
 
         v1.MapPost("/search", (HttpContext http, Db db, EmbedderSet embedders, SearchRequest? body) =>
             body is null ? Task.FromResult(Error(400, "invalid_request"))
-            : SpaceEndpoints.Search(db, embedders, http.Caller().Space, body.Query, body.Source, http.RequestAborted))
+            : SpaceEndpoints.Search(db, embedders, http.Caller().Space, body.Query, body.Source, http.RequestAborted, "api.search"))
             .RequireScope(ServiceScopes.SearchQuery);
 
         // Unknown /api/v1 paths answer with the same error shape.

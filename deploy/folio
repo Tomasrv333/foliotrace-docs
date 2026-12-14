@@ -10,7 +10,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ENV_FILE=${FOLIO_ENV_FILE:-$HERE/.env}
 [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE: run deploy/install.sh first" >&2; exit 1; }
-# Profiles (embed, llm) chosen at install time live in the env file.
+# Profiles (embed, llm, observability) chosen at install time live in the env file.
 COMPOSE_PROFILES=$(sed -n 's/^COMPOSE_PROFILES=//p' "$ENV_FILE" | tail -1)
 export COMPOSE_PROFILES
 compose() { docker compose -f "$HERE/compose.yaml" --env-file "$ENV_FILE" "$@"; }

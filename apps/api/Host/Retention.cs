@@ -7,6 +7,7 @@ using FolioTrace.Core;
 /// proposals; 0 keeps them. Each purge is audited with its count, never with the content.
 /// Versions stay while their document exists. Documents in the trash longer than
 /// retention.trashDays are purged with their versions, fragments, citations and objects.
+/// Hourly search aggregates (operation_stat, O2) older than Operations.KeepDays are deleted.
 /// Runs every Folio:Retention:IntervalMinutes
 /// (default 60; 0 disables it) and on demand with the operator command `retention`.
 /// </summary>
@@ -39,6 +40,8 @@ sealed class Retention(Db db, FolioOptions options, ILogger<Retention> log)
                 log.LogInformation("retention: {Count} conversations purged after {Days} days", outcome.Item2, outcome.Item1);
             }
             var trash = await PurgeTrash(space, ct);
+            // O2: hourly search aggregates are kept for Operations.KeepDays.
+            await db.Space(space, tx => tx.Exec("DELETE FROM operation_stat WHERE hour < now() - make_interval(days => @d)", ("d", Operations.KeepDays)));
             report.Add(new { space, chatDays = outcome.Item1, conversationsPurged = outcome.Item2, trashDays = trash.Days, documentsPurged = trash.Purged.Count });
         }
         return report;

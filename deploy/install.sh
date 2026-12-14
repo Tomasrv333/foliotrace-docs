@@ -5,6 +5,7 @@
 #   deploy/install.sh --models granite         # + local embeddings, Granite multilingual (Apache-2.0)
 #   deploy/install.sh --models gemma           # + EmbeddingGemma 300M (Gemma terms, opt-in)
 #   deploy/install.sh --models granite --generator   # + local chat model Qwen3 1.7B (Apache-2.0)
+#   deploy/install.sh --observability          # + Prometheus and Grafana (O2), Grafana on 127.0.0.1:3001
 #
 # Requirements: Docker Engine with Compose v2, OpenSSL, and Python 3 only to download models.
 # Secrets are generated once into deploy/.env (mode 600). Keep a copy of that file outside the
@@ -15,10 +16,12 @@ ROOT=$(dirname "$HERE")
 ENV_FILE=${FOLIO_ENV_FILE:-$HERE/.env}
 MODELS=none
 GENERATOR=no
+OBSERVABILITY=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --models) MODELS=$2; shift 2 ;;
     --generator) GENERATOR=yes; shift ;;
+    --observability) OBSERVABILITY=yes; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -82,11 +85,20 @@ if [ "$GENERATOR" = yes ]; then
   set_env FOLIO_GENERATOR_MODEL qwen3-1.7b-q4_k_m
   profiles=${profiles:+$profiles,}llm
 fi
-if [ "$MODELS" != none ] || [ "$GENERATOR" = yes ]; then set_env COMPOSE_PROFILES "$profiles"; fi
+if [ "$OBSERVABILITY" = yes ]; then
+  # Keeps the model profiles chosen earlier when only --observability is given.
+  if [ "$MODELS" = none ] && [ "$GENERATOR" = no ]; then profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' "$ENV_FILE" | tail -1); fi
+  case ",$profiles," in *,observability,*) ;; *) profiles=${profiles:+$profiles,}observability ;; esac
+  grep -q '^FOLIO_GRAFANA_PASSWORD=.' "$ENV_FILE" || set_env FOLIO_GRAFANA_PASSWORD "$(openssl rand -hex 18)"
+fi
+if [ "$MODELS" != none ] || [ "$GENERATOR" = yes ] || [ "$OBSERVABILITY" = yes ]; then set_env COMPOSE_PROFILES "$profiles"; fi
 
 "$HERE/folio" up
 "$HERE/folio" ps
 echo
 echo "FolioTrace is running at $(sed -n 's/^FOLIO_PUBLIC_ORIGIN=//p' "$ENV_FILE" | tail -1)"
+if [ "$OBSERVABILITY" = yes ]; then
+  echo "Grafana: http://127.0.0.1:$(sed -n 's/^FOLIO_GRAFANA_PORT=//p' "$ENV_FILE" | tail -1 | grep . || echo 3001) (admin, FOLIO_GRAFANA_PASSWORD in $ENV_FILE)"
+fi
 echo "First owner:  deploy/folio invite --space-name \"Mi empresa\" --email you@example.com --role owner"
 echo "Runbook:      docs/runbook.md"

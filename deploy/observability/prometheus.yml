@@ -1,0 +1,13 @@
+# O2: Prometheus of the `observability` profile (deploy/compose.yaml). Scrapes the API's /metrics
+# inside the Docker network with FOLIO_METRICS_TOKEN, written to /prometheus/.token at start.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+scrape_configs:
+  - job_name: foliotrace-api
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /prometheus/.token
+    static_configs:
+      - targets: ["api:8080"]

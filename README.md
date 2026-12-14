@@ -202,6 +202,14 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Operación (O2)
+
+Administración > Operación muestra a propietarios y administradores las métricas de su espacio: importaciones listas y fallidas (con el documento que falló), la cola actual, búsquedas por resultado, respuestas del asistente, latencia p50/p95 y errores, por hora (24 h) o por día (7 y 30 días). `GET /api/app/spaces/{space}/operations?days=1|7|30&tz=<IANA>` (permiso `operations.read`). Solo cifras agregadas: las búsquedas se suman por hora en `operation_stat` (migración 017) sin el texto consultado. Para toda la instancia, `/metrics` añade la cola de ingestión y las búsquedas, y `deploy/install.sh --observability` levanta Prometheus y Grafana con el tablero de deploy/observability (ver docs/runbook.md).
+
+~~~sh
+FOLIO_METRICS_TOKEN=metrics-dev-token node apps/api/e2e/o2.mjs   # permisos, ventanas, ingesta, búsquedas, chat, /metrics
+~~~
+
 ## Reindexar sin volver a importar (R1)
 
 Cada espacio tiene su modelo de embeddings activo (`index_state`). Cambiarlo no exige los originales: el worker calcula vectores del modelo nuevo desde el texto guardado de cada fragmento, en segundo plano, mientras el espacio sigue respondiendo con el índice activo, y el cambio se hace en una transacción por espacio. El índice anterior se conserva para volver atrás. Se opera en Administración > Índice (permiso `index.manage`, propietarios y administradores) o con `python -m folio.reindex --model M --space S|--all [--activate]` en el worker.
