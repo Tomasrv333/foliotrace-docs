@@ -12,10 +12,17 @@ OCR of the image). Each block is then located in the rendition by matching its w
 order from a moving cursor; the region is the box of the matched words. A block that crosses a
 page break keeps its first page and lists the rest in `continues`.
 
+Headers and footers (I1) of every section (default, first page, even pages) are blocks of kind
+`header` or `footer` with source header/<section>/<variant>/<n>. They repeat, so each is found
+on every page inside the top or bottom PARAMS["margin_zone"] of the page: the citation names the
+first page and lists the others in `repeats`. Text boxes are blocks of kind `textbox` with source
+<paragraph>/txbx[k], placed right after the paragraph that anchors them; they float, so they are
+found anywhere in the rendition. Words of headers, footers and text boxes leave the stream before
+the body is aligned.
+
 Nothing in the document is executed: macro-enabled packages are refused, and relationships to
 external targets (linked images, templates, OLE) are neutralized before rendering so LibreOffice
-fetches nothing. Hyperlinks are kept as text. Headers, footers, text boxes and footnotes are not
-indexed yet.
+fetches nothing. Hyperlinks are kept as text. Footnotes, endnotes and comments are not indexed yet.
 """
 import io
 import os
@@ -30,7 +37,8 @@ from pathlib import Path
 from . import ocr
 from .formats import Refused, block, check_package
 
-PARAMS = {"renderer": "libreoffice", "filter": "writer_pdf_Export", "min_match": 0.8, "window": 4}
+PARAMS = {"renderer": "libreoffice", "filter": "writer_pdf_Export", "min_match": 0.8, "window": 4,
+          "margin_zone": 0.2, "skip": 3}
 TOKEN = re.compile(r"\w+", re.UNICODE)
 
 
@@ -107,46 +115,76 @@ def _cells(row):
     return cells
 
 
-def source_blocks(path: Path) -> list[dict]:
-    """Blocks of the DOCX in body order, with their source anchor. No layout yet."""
-    import docx
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+NS = {"w": W, "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006"}
+
+
+def _textboxes(element) -> list[str]:
+    """Text of the text boxes anchored in a paragraph, outermost first. A box written twice (the
+    DrawingML choice and its VML fallback) counts once: the fallback is skipped."""
+    from docx.text.paragraph import Paragraph
+
+    from lxml import etree
+
+    out = []
+    for content in etree.XPath(".//w:txbxContent[not(ancestor::mc:Fallback)]", namespaces=NS)(element):
+        if etree.XPath("ancestor::w:txbxContent", namespaces=NS)(content):
+            continue  # a box nested in a box is read with its parent
+        lines = []
+        for p in content.iter(f"{{{W}}}p"):
+            text = " ".join(Paragraph(p, None).text.split())
+            if text:
+                lines.append(text)
+        if lines:
+            out.append("\n".join(lines))
+    return out
+
+
+def _story(children, part, parent, prefix: str, zone: str, section) -> list[dict]:
+    """Blocks of one story (the body, a header or a footer) in order, with their source anchor.
+
+    Body paragraphs are `paragraph` or `heading`; in a header or footer they take the zone as
+    kind. Text boxes become their own `textbox` block right after the paragraph that anchors them.
+    """
     from docx.table import Table
     from docx.text.paragraph import Paragraph
     from PIL import Image
 
-    try:
-        document = docx.Document(str(path))
-    except Exception:
-        raise Refused("invalid_file")
-    out, section = [], None
-    for i, element in enumerate(document.element.body.iterchildren()):
+    out = []
+    for i, element in enumerate(children):
         tag = element.tag.rsplit("}", 1)[-1]
         if tag == "p":
-            paragraph = Paragraph(element, document)
+            paragraph = Paragraph(element, parent)
             text = " ".join(paragraph.text.split())
-            style = (paragraph.style.name if paragraph.style is not None else "") or ""
-            heading = style.startswith(("Heading", "Title", "Título"))
+            try:
+                style = (paragraph.style.name if paragraph.style is not None else "") or ""
+            except Exception:
+                style = ""
+            heading = zone == "body" and style.startswith(("Heading", "Title", "Título"))
             if text:
                 if heading:
                     section = text
-                out.append({"kind": "heading" if heading else "paragraph", "text": text,
-                            "source": f"body/{i}", "section": section})
+                kind = "heading" if heading else ("paragraph" if zone == "body" else zone)
+                out.append({"kind": kind, "text": text, "source": f"{prefix}/{i}", "section": section, "zone": zone})
+            for k, box in enumerate(_textboxes(element), start=1):
+                out.append({"kind": "textbox", "text": box, "source": f"{prefix}/{i}/txbx[{k}]",
+                            "section": section, "zone": zone})
             for k, rel in enumerate(element.xpath(".//a:blip/@r:embed")):
                 alt = " ".join(element.xpath(".//wp:docPr/@descr")).strip()
                 recognized = ""
-                part = document.part.related_parts.get(rel)
-                if part is not None:
+                related = part.related_parts.get(rel)
+                if related is not None:
                     try:
-                        with Image.open(io.BytesIO(part.blob)) as picture:
+                        with Image.open(io.BytesIO(related.blob)) as picture:
                             picture.load()
                             recognized = "\n".join(b["text"] for b in ocr.blocks(picture.convert("RGB")))
                     except Exception:
                         recognized = ""
                 text = "\n".join(t for t in [f"Imagen: {alt}" if alt else "", recognized] if t)
-                out.append({"kind": "image", "text": text or "Imagen", "source": f"body/{i}/img[{k + 1}]",
-                            "section": section, "ocr": bool(recognized)})
+                out.append({"kind": "image", "text": text or "Imagen", "source": f"{prefix}/{i}/img[{k + 1}]",
+                            "section": section, "ocr": bool(recognized), "zone": zone})
         elif tag == "tbl":
-            table = Table(element, document)
+            table = Table(element, parent)
             rows = [_cells(r) for r in table.rows]
             header = rows[0] if len(rows) > 1 and all(rows[0]) else None
             for r, cells in enumerate(rows, start=1):
@@ -156,9 +194,42 @@ def source_blocks(path: Path) -> list[dict]:
                     text = "; ".join(f"{h}: {v}" for h, v in zip(header, cells) if v)
                 else:
                     text = " | ".join(c for c in cells if c)
-                out.append({"kind": "table-row", "text": text, "source": f"body/{i}/tr[{r}]",
-                            "section": section, "cells": cells, "header": r == 1 and header is not None})
+                out.append({"kind": "table-row", "text": text, "source": f"{prefix}/{i}/tr[{r}]",
+                            "section": section, "cells": cells, "header": r == 1 and header is not None,
+                            "zone": zone})
     return out
+
+
+def _margins(document) -> tuple[list[dict], list[dict]]:
+    """Headers and footers of every section (default, first page and even pages). A section that
+    links to the previous one repeats it and adds nothing. Source: header/<section>/<kind>/<n>."""
+    heads, feet = [], []
+    for s, section in enumerate(document.sections, start=1):
+        for zone, target in (("header", heads), ("footer", feet)):
+            for variant, attr in (("default", zone), ("first", f"first_page_{zone}"), ("even", f"even_page_{zone}")):
+                story = getattr(section, attr)
+                if story.is_linked_to_previous:
+                    continue
+                target.extend(_story(list(story._element.iterchildren()), story.part, story,
+                                     f"{zone}/{s}/{variant}", zone, None))
+    return heads, feet
+
+
+def source_blocks(path: Path) -> list[dict]:
+    """Blocks of the DOCX with their source anchor, no layout yet: headers, then the body in
+    order (text boxes after their paragraph), then footers."""
+    import docx
+
+    try:
+        document = docx.Document(str(path))
+    except Exception:
+        raise Refused("invalid_file")
+    body = _story(list(document.element.body.iterchildren()), document.part, document, "body", "body", None)
+    try:
+        heads, feet = _margins(document)
+    except Exception:
+        heads, feet = [], []
+    return heads + body + feet
 
 
 def _words(pdf_path: Path):
@@ -187,49 +258,153 @@ def _union(boxes, pad=2.0, size=None):
     return (max(0.0, x0), max(0.0, y0), min(w, x1), min(h, y1))
 
 
-def align(sources: list[dict], rendition: Path) -> list[dict]:
-    """Locates each source block in the rendition. Words are taken in order from a cursor, so a
-    repeated phrase resolves to the occurrence that follows the previous block."""
-    stream, images, sizes = _words(rendition)
-    cursor, image_index, out, page_index = 0, 0, [], {}
-    last_page = 1
-    for src in sources:
-        hits = []
-        if src["kind"] == "image":
-            if image_index < len(images):
-                page, box = images[image_index]
-                hits = [(page, box)]
-            image_index += 1
-            matched = 1.0 if hits else 0.0
+def _match(window, want, contiguous: bool):
+    """Offsets in window that cover want, and the share of want covered. Paragraphs must be a run
+    (a break of more than 3 tokens restarts); table rows are a bag of words."""
+    remaining, picked = list(want), []
+    for offset, (t, _page, _box) in enumerate(window):
+        if t in remaining:
+            remaining.remove(t)
+            picked.append(offset)
+            if not remaining:
+                break
+        elif contiguous and picked and offset - picked[-1] > 3:
+            remaining, picked = list(want), []
+    matched = (len(want) - len(remaining)) / len(want) if want else 0.0
+    return picked, matched
+
+
+def _sequence(window, want):
+    """Best in-order occurrence of want in window: words follow each other with at most
+    PARAMS["skip"] foreign words between them, and a word of want may be missing. Used where the
+    text can be anywhere (text boxes, headers, footers), so a common word elsewhere is not taken."""
+    if not want:
+        return [], 0.0
+    best, best_matched = [], 0.0
+    firsts = set(want[:3])
+    for start, (t, _p, _b) in enumerate(window):
+        if t not in firsts:
+            continue
+        j = want.index(t)
+        picked, pos = [start], start
+        for w in want[j + 1:]:
+            for nxt in range(pos + 1, min(len(window), pos + 2 + PARAMS["skip"])):
+                if window[nxt][0] == w:
+                    picked.append(nxt)
+                    pos = nxt
+                    break
+        matched = len(picked) / len(want)
+        if matched > best_matched:
+            best, best_matched = picked, matched
+            if matched == 1.0:
+                break
+    return best, best_matched
+
+
+def _parts(hits, sizes):
+    pages = sorted({p for p, _ in hits})
+    return [(p, _union([b for q, b in hits if q == p], size=sizes[p])) for p in pages]
+
+
+def _margin_hits(src, stream, sizes, used):
+    """A header or footer repeats on many pages: find it on each page, inside the top or bottom
+    PARAMS["margin_zone"] of the page. Returns [(page, [stream positions])]."""
+    want = tokens(src["text"] if src["kind"] != "table-row" else " ".join(src["cells"]))
+    if not want:
+        return []
+    zone, found, by_page = src["zone"], [], {}
+    for pos, (t, page, box) in enumerate(stream):
+        if pos in used:
+            continue
+        height = sizes[page][1]
+        if (zone == "header" and box[1] <= height * PARAMS["margin_zone"]) or \
+           (zone == "footer" and box[3] >= height * (1 - PARAMS["margin_zone"])):
+            by_page.setdefault(page, []).append(pos)
+    for page, positions in sorted(by_page.items()):
+        window = [stream[p] for p in positions]
+        if src["kind"] == "table-row":
+            picked, matched = _match(window, want, False)
         else:
+            picked, matched = _sequence(window, want)
+        if picked and matched >= PARAMS["min_match"]:
+            found.append((page, [positions[o] for o in picked]))
+    return found
+
+
+def align(sources: list[dict], rendition: Path) -> list[dict]:
+    """Locates each source block in the rendition.
+
+    Headers and footers are found first on every page (they repeat), then text boxes anywhere in
+    the rendition (they float beside the text that anchors them); their words leave the stream.
+    Body blocks then take words in order from a cursor, so a repeated phrase resolves to the
+    occurrence that follows the previous block and a page's header no longer breaks a paragraph
+    that crosses the page."""
+    stream, images, sizes = _words(rendition)
+    used: set[int] = set()
+    found: dict[int, tuple] = {}  # source index -> (hits, matched, repeats)
+
+    for n, src in enumerate(sources):
+        if src["zone"] in ("header", "footer") and src["kind"] != "image":
+            pages = _margin_hits(src, stream, sizes, used)
+            for _page, positions in pages:
+                used.update(positions)
+            if pages:
+                first = [(stream[p][1], stream[p][2]) for p in pages[0][1]]
+                repeats = [{"page": pg, "region": [round(v, 1) for v in _union([stream[p][2] for p in pos], size=sizes[pg])]}
+                           for pg, pos in pages[1:]]
+                found[n] = (first, 1.0, repeats)
+    for n, src in enumerate(sources):
+        if src["kind"] == "textbox" and n not in found:
+            free = [p for p in range(len(stream)) if p not in used]
+            picked, matched = _sequence([stream[p] for p in free], tokens(src["text"]))
+            if picked and matched >= PARAMS["min_match"]:
+                positions = [free[o] for o in picked]
+                used.update(positions)
+                found[n] = ([(stream[p][1], stream[p][2]) for p in positions], matched, [])
+
+    # Images that repeat at the same box on several pages belong to a header or footer.
+    seen: dict[tuple, list[int]] = {}
+    for page, box in images:
+        seen.setdefault(tuple(round(v) for v in box), []).append(page)
+    margin_images = [(pages[0], box) for box, pages in seen.items() if len(set(pages)) > 1]
+    body_images = [(page, box) for page, box in images if len(set(seen[tuple(round(v) for v in box)])) == 1]
+
+    body = [stream[p] for p in range(len(stream)) if p not in used]
+    cursor, image_index, margin_index, out, page_index = 0, 0, 0, [], {}
+    last_page = 1
+    for n, src in enumerate(sources):
+        repeats = []
+        hits, matched = [], 0.0
+        if n in found:
+            hits, matched, repeats = found[n]
+        elif src["kind"] == "image":
+            pool, at = (body_images, image_index) if src["zone"] == "body" else (margin_images, margin_index)
+            if at < len(pool):
+                hits = [pool[at]]
+            if src["zone"] == "body":
+                image_index += 1
+            else:
+                margin_index += 1
+            matched = 1.0 if hits else 0.0
+        elif src["zone"] == "body" and src["kind"] != "textbox":
             want = tokens(src["text"] if src["kind"] != "table-row" else " ".join(src["cells"]))
             # Table rows are matched as a bag of words in a window: wrapped cells interleave lines.
-            window = stream[cursor:cursor + len(want) * PARAMS["window"] + 20]
-            remaining = list(want)
-            picked = []
-            for offset, (t, page, box) in enumerate(window):
-                if t in remaining:
-                    remaining.remove(t)
-                    picked.append(offset)
-                    if not remaining:
-                        break
-                elif src["kind"] != "table-row" and picked and offset - picked[-1] > 3:
-                    # Paragraphs must be contiguous: restart if the run broke.
-                    remaining, picked = list(want), []
-                    if t in remaining:
-                        remaining.remove(t)
-                        picked.append(offset)
-            matched = (len(want) - len(remaining)) / len(want) if want else 0.0
+            window = body[cursor:cursor + len(want) * PARAMS["window"] + 20]
+            picked, matched = _match(window, want, src["kind"] != "table-row")
             if picked and matched >= PARAMS["min_match"]:
                 hits = [(window[o][1], window[o][2]) for o in picked]
                 cursor += picked[-1] + 1
+            else:
+                hits = []
         if hits:
-            pages = sorted({p for p, _ in hits})
-            parts = [(p, _union([b for q, b in hits if q == p], size=sizes[p])) for p in pages]
+            parts = _parts(hits, sizes)
             page, region = parts[0]
             extra = {"continues": [{"page": p, "region": [round(v, 1) for v in r]} for p, r in parts[1:]]} if len(parts) > 1 else {}
+            if repeats:
+                extra["repeats"] = repeats
             approximate = matched < 1.0
-            last_page = parts[-1][0]
+            if src["zone"] == "body":
+                last_page = parts[-1][0]
         else:
             # Not found in the rendition: cite the page where the previous block ended.
             page, region, extra, approximate = last_page, (0, 0) + sizes[last_page], {}, True

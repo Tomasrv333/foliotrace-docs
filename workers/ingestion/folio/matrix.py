@@ -96,6 +96,10 @@ def check(case, fmt, blocks, vectors, embedder, path, workdir, out):
         if not candidates:
             return {"ok": False, "stage": "anclaje: bloque de origen o página de la vista fija distinto",
                     "got": [(blocks[i].get("source"), blocks[i]["page"]) for i in holders]}
+    if "repeats" in e:
+        candidates = [i for i in candidates if len(blocks[i].get("repeats") or []) == e["repeats"]]
+        if not candidates:
+            return {"ok": False, "stage": "anclaje: el encabezado o pie no se repite en las páginas esperadas"}
     if "range" in e:
         candidates = [i for i in holders if blocks[i].get("range") == e["range"]]
         if not candidates:
@@ -116,7 +120,7 @@ def check(case, fmt, blocks, vectors, embedder, path, workdir, out):
     block = blocks[chosen]
     result = {"ok": True, "stage": None, "page": block["page"], "region": block["region"], "unit": block["unit"],
               "similarity": round(similarity, 4)}
-    for key in ("source", "range", "confidence", "formulas"):
+    for key in ("source", "range", "confidence", "formulas", "repeats", "image"):
         if key in block:
             result[key] = block[key]
     if fmt != "xlsx":
