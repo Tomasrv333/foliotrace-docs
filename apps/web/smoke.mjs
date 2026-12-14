@@ -128,6 +128,31 @@ try {
     assert.equal(await page.getByRole("button", { name: /a la papelera/ }).count(), 0, "reader cannot retire");
     for (const hidden of ["Miembros", "Parámetros", "Auditoría", "Papelera", "Índice"])
       assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
+    // U2: a reader compares the two revisions and jumps to the changed region in each one.
+    await page.getByRole("link", { name: "Comparar revisiones de Política de gastos" }).click();
+    await page.waitForURL(/\/comparar\?documento=/);
+    const changes = page.getByRole("region", { name: /Cambios de v1 a v2/ });
+    await changes.locator(".hunk").first().waitFor();
+    await changes.getByRole("status").getByText(/cambios? de v1 a v2/).waitFor();
+    const plazo = changes.locator(".hunk", { has: page.locator("ins", { hasText: "15" }) });
+    assert.equal(await plazo.locator("del").first().innerText(), "10");
+    await plazo.getByRole("button", { name: /^Ver en v2 · p\. 1/ }).click();
+    const region = page.getByRole("dialog");
+    await region.getByText(/15 días/).waitFor();
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/comparar-region.png` });
+    await page.keyboard.press("Escape");
+    await region.waitFor({ state: "hidden" });
+    assert(await plazo.getByRole("button", { name: /^Ver en v2/ }).evaluate((b) => b === document.activeElement), "focus returns to the jump");
+    await page.getByRole("button", { name: "Intercambiar revisiones" }).click();
+    await page.getByRole("region", { name: /Cambios de v2 a v1/ }).locator("del", { hasText: "15" }).first().waitFor();
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/comparar-1440.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.getByRole("region", { name: /Cambios de v2 a v1/ }).locator(".hunk").first().waitFor();
+    assert(await noOverflow(page), "compare at 390 px");
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/comparar-390.png`, fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(WEB + "/");
+    await page.locator(".record").first().waitFor();
     await page.goto(WEB + "/parametros");
     await page.getByRole("status").getByText(/no incluye esta sección/).waitFor();
     await page.goto(WEB + "/catalogos");
