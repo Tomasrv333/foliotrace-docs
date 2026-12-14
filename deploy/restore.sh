@@ -19,6 +19,12 @@ compose() { docker compose -f "$HERE/compose.yaml" --env-file "$ENV_FILE" "$@"; 
 password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$ENV_FILE" | tail -1)
 (cd "$IN" && sha256sum -c SHA256SUMS)
 compose up -d --wait db
+# On a fresh volume the image's first start runs initdb with a temporary server that already
+# answers pg_isready before it creates the folio database; wait until folio really accepts queries.
+for _ in $(seq 60); do
+  compose exec -T db psql -U postgres -d folio -Atqc "SELECT 1" >/dev/null 2>&1 && break
+  sleep 1
+done
 tables=$(compose exec -T db psql -U postgres -d folio -At -c "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
 if [ "$tables" != "0" ]; then
   echo "restore: the database is not empty ($tables tables). Restore only into a new installation (deploy/folio down -v)." >&2
