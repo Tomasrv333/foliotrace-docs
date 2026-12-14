@@ -1336,6 +1336,27 @@ dialog.import {
 .once code + code {
   flex-basis: 100%;
 }
+/* R1: reindexing progress in the Índice page. */
+.setting progress {
+  width: 100%;
+  max-width: 420px;
+  height: 6px;
+  margin-top: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.setting progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.setting progress::-webkit-progress-value {
+  background: var(--accent, var(--ink));
+}
+.setting progress::-moz-progress-bar {
+  background: var(--accent, var(--ink));
+}
 
 /* U1 · folders and ingestion activity */
 .folders {

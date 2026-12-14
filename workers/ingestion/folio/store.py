@@ -73,5 +73,8 @@ def ingest(conn: psycopg.Connection, objects: Objects, embedder: Embedder, *,
                  json.dumps(location), vector_literal(vector), block.page,
                  embedder.name, embedder.dims, PIPELINE, hashlib.sha256(block.text.encode()).hexdigest()))
         conn.execute("UPDATE document SET active_version=%s WHERE space=%s AND id=%s", (version, space, doc))
+        # R1: a seeded space starts on the model it was seeded with (development fixtures only;
+        # the worker's publication checks and locks the active model instead).
+        conn.execute("INSERT INTO index_state(space, model) VALUES (%s,%s) ON CONFLICT DO NOTHING", (space, embedder.name))
     return {"version": version, "reused": False, "blocks": len(blocks), "sha256": sha,
             "extraction": EXTRACT_PARAMS}

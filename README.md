@@ -202,6 +202,19 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Reindexar sin volver a importar (R1)
+
+Cada espacio tiene su modelo de embeddings activo (`index_state`). Cambiarlo no exige los originales: el worker calcula vectores del modelo nuevo desde el texto guardado de cada fragmento, en segundo plano, mientras el espacio sigue respondiendo con el índice activo, y el cambio se hace en una transacción por espacio. El índice anterior se conserva para volver atrás. Se opera en Administración > Índice (permiso `index.manage`, propietarios y administradores) o con `python -m folio.reindex --model M --space S|--all [--activate]` en el worker.
+
+Los modelos disponibles son el configurado (`FOLIO_EMBED_*` / `Folio__Embedder__*`), los de `FOLIO_EMBED_MODELS` (worker) y `Folio__Embedder__Others` (API), ambos `modelo=url;...`, y los dos dobles léxicos (`folio-lexical-hash-v1` de 256 dimensiones y `folio-lexical-hash-v1-512`), que permiten probar el cambio sin descargar modelos:
+
+~~~sh
+docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests -p "test_reindex.py"
+node apps/api/e2e/r1.mjs   # preparar, activar, importar con el modelo nuevo, volver atrás y cancelar
+~~~
+
+Ver docs/adr/012-reindexacion-r1.md y la sección de cambio de modelo de docs/runbook.md.
+
 ## Carpetas y actividad (U1)
 
 Carpetas muestra el árbol del espacio con el número de documentos de cada carpeta y sus subcarpetas, «Sin carpeta» y «Todos los documentos». Propietarios y editores (`documents.move`) seleccionan documentos y los mueven a otra carpeta activa o fuera de toda carpeta; propietarios y administradores (`catalogs.write`) crean carpetas y subcarpetas allí mismo, hasta 6 niveles, o en Catálogos eligiendo la carpeta superior. Mover no cambia versiones ni citas y queda en Auditoría. Actividad lista las importaciones del espacio (cargas y fuentes) con su estado, intentos, el error legible y, para quien puede subir, el botón de reintento. API: `GET /folders`, `POST /documents/move`, `GET /jobs` y `GET /documents?folder=<clave>&deep=true` o `folder=_none`.

@@ -32,8 +32,8 @@ from pathlib import Path
 
 import psycopg
 
-from . import formats, sandbox
-from .embed import Embedder, LexicalHashEmbedder, embed_many, from_env
+from . import formats, reindex, sandbox
+from .embed import Embedder, embed_many, as_embedders, embedders_from_env
 from .store import Objects, fragment_id, vector_literal
 
 PIPELINE = "h2.2"
@@ -47,6 +47,8 @@ LIMITS = {
 LEASE_SECONDS = int(os.environ.get("FOLIO_LEASE_SECONDS", "300"))
 RETRY_SECONDS = float(os.environ.get("FOLIO_RETRY_SECONDS", "5"))
 log = logging.getLogger("folio.jobs")
+# Transient errors stored by name; any other unexpected error is stored by its type only.
+NAMED = {"permissions_unavailable", reindex.EMBEDDER_MISSING, reindex.INDEX_SWITCHED}
 
 
 class PermanentError(Exception):
@@ -235,6 +237,9 @@ def _publish(conn, objects, embedder, job, worker, result, vectors, fmt, pipelin
             revoked = True
         else:
             revoked = False
+            # R1: the fragments must use the space's active model. A reindex that switched the
+            # space after the vectors were computed sends the job back for a quick retry.
+            reindex.lock_model(conn, job.space, embedder.name)
             conn.execute("DELETE FROM fragment WHERE space=%s AND doc=%s AND version=%s", (job.space, job.doc, job.version))
             with conn.cursor() as cur:
                 cur.executemany(
@@ -286,9 +291,13 @@ def fail(conn, job: Job, worker: str, code: str, permanent: bool) -> str:
     return "error" if final else "retry"
 
 
-def process(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, hook=None) -> str:
-    """Runs one claimed job to an outcome: done, revoked, retry, error or lost (lease taken over)."""
+def process(conn, objects: Objects, embedder, job: Job, worker: str, hook=None) -> str:
+    """Runs one claimed job to an outcome: done, revoked, retry, error or lost (lease taken over).
+
+    `embedder` is one Embedder or the worker's Embedders; the space's active model picks one.
+    """
     try:
+        embedder = reindex.embedder_for(conn, as_embedders(embedder), job.space)
         if job.attempts > job.max_attempts:
             raise PermanentError("attempts_exhausted")
         if not authorized(conn, job):
@@ -313,7 +322,7 @@ def process(conn, objects: Objects, embedder: Embedder, job: Job, worker: str, h
     except PermanentError as e:
         code, permanent = str(e), True
     except Exception as e:  # transient: database, file system, permissions table
-        code, permanent = (str(e) if str(e) == "permissions_unavailable" else type(e).__name__), False
+        code, permanent = (str(e) if str(e) in NAMED else type(e).__name__), False
     try:
         return fail(conn, job, worker, code, permanent)
     except LostLease:
@@ -329,8 +338,8 @@ def sweep_uploads(conn, objects: Objects) -> int:
     return len(rows)
 
 
-def run(dsn: str, root, *, once: bool = False, poll: float = 1.0, embedder: Embedder | None = None) -> dict:
-    objects, embedder, worker = Objects(root), embedder or from_env(), worker_name()
+def run(dsn: str, root, *, once: bool = False, poll: float = 1.0, embedder=None) -> dict:
+    objects, embedder, worker = Objects(root), as_embedders(embedder or embedders_from_env()), worker_name()
     outcomes: dict[str, int] = {}
     last_sweep = 0.0
     while True:
@@ -342,6 +351,9 @@ def run(dsn: str, root, *, once: bool = False, poll: float = 1.0, embedder: Embe
                         last_sweep = time.monotonic()
                     job = claim(conn, worker)
                     if job is None:
+                        # Imports first; reindexing (R1) advances one batch when the queue is idle.
+                        if reindex.step(conn, embedder, worker):
+                            continue
                         if once:
                             return outcomes
                         time.sleep(poll)

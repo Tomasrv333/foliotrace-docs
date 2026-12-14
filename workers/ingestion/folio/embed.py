@@ -53,11 +53,17 @@ def tokens(text: str) -> list[str]:
     return out
 
 
+# Deterministic doubles. The second one exists so a model change (R1 reindexing) can be tested
+# end to end without downloading a model: same tokens, another space of vectors.
+LEXICAL = {"folio-lexical-hash-v1": 256, "folio-lexical-hash-v1-512": 512}
+
+
 class LexicalHashEmbedder:
     name = "folio-lexical-hash-v1"
 
-    def __init__(self, dims: int = 256):
+    def __init__(self, dims: int = 256, name: str | None = None):
         self.dims = dims
+        self.name = name or next((n for n, d in LEXICAL.items() if d == dims), f"folio-lexical-hash-v1-{dims}")
 
     def embed(self, text: str) -> list[float]:
         vector = [0.0] * self.dims
@@ -130,3 +136,44 @@ def from_env() -> Embedder:
     if url and model:
         return HttpEmbedder(url, model)
     return LexicalHashEmbedder()
+
+
+class Embedders:
+    """Every model this worker can embed with, by name. `default` embeds new spaces.
+
+    A space keeps its own active model (index_state) until a reindex switches it, so the worker
+    must reach that model, and also the target model of a reindex in progress.
+    """
+
+    def __init__(self, default: Embedder, others: dict | None = None):
+        self.default = default
+        self.by_name = {n: LexicalHashEmbedder(d, n) for n, d in LEXICAL.items()}
+        self.by_name.update(others or {})
+        self.by_name[default.name] = default
+
+    def get(self, name: str):
+        return self.by_name.get(name)
+
+    @property
+    def names(self) -> list[str]:
+        return sorted(self.by_name)
+
+
+def parse_models(value: str | None) -> dict:
+    """FOLIO_EMBED_MODELS: "model=url,model=url" (other real models besides FOLIO_EMBED_MODEL)."""
+    out = {}
+    for pair in (value or "").replace(";", ",").split(","):
+        if pair.strip():
+            name, _, url = pair.strip().partition("=")
+            if not url:
+                raise ValueError(f"FOLIO_EMBED_MODELS: expected model=url, got {pair!r}")
+            out[name] = HttpEmbedder(url, name)
+    return out
+
+
+def embedders_from_env() -> Embedders:
+    return Embedders(from_env(), parse_models(os.environ.get("FOLIO_EMBED_MODELS")))
+
+
+def as_embedders(value) -> Embedders:
+    return value if isinstance(value, Embedders) else Embedders(value)

@@ -33,20 +33,85 @@ public static class EmbeddingModels
             "Instruct: Dada una pregunta, recupera el fragmento de documento que la responde\nQuery: ", "", 0.5219),
         ["granite-embedding-multilingual-278m-f16"] = new("granite-embedding-multilingual-278m-f16", "", "", 0.6781),
     };
+
+    /// <summary>
+    /// Deterministic doubles, always available (workers/ingestion/folio/embed.py LEXICAL). The
+    /// second one lets a model change (R1) be tested end to end without downloading a model.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, int> Lexical = new Dictionary<string, int>
+    {
+        ["folio-lexical-hash-v1"] = 256,
+        ["folio-lexical-hash-v1-512"] = 512,
+    };
+
+    /// <summary>"model=url;model=url" (Folio:Embedder:Others). Unknown models are rejected.</summary>
+    public static IReadOnlyList<(EmbeddingModel Model, string Url)> ParseOthers(string? value)
+    {
+        var result = new List<(EmbeddingModel, string)>();
+        foreach (var pair in (value ?? "").Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var at = pair.IndexOf('=');
+            if (at <= 0 || at == pair.Length - 1) throw new ArgumentException($"Folio:Embedder:Others: expected model=url, got {pair}");
+            var name = pair[..at];
+            if (!Known.TryGetValue(name, out var model)) throw new ArgumentException($"Unknown embedding model {name}");
+            result.Add((model, pair[(at + 1)..]));
+        }
+        return result;
+    }
+}
+
+/// <summary>
+/// Every model this instance can embed questions with (R1). Each space answers with its own
+/// active model (index_state) until a reindex switches it, so the API must reach that model.
+/// Default embeds questions in a space that has no index yet; the worker's default must match.
+/// </summary>
+public sealed class EmbedderSet
+{
+    readonly Dictionary<string, IEmbedder> byName = [];
+
+    public EmbedderSet(IEmbedder primary, IEnumerable<IEmbedder>? others = null)
+    {
+        foreach (var (name, dims) in EmbeddingModels.Lexical) byName[name] = new LexicalHashEmbedder(dims, name);
+        foreach (var e in others ?? []) byName[e.Name] = e;
+        byName[primary.Name] = primary;
+        Default = primary;
+    }
+
+    public IEmbedder Default { get; }
+
+    public IEmbedder? Get(string? name) => name is not null && byName.TryGetValue(name, out var e) ? e : null;
+
+    public IReadOnlyList<string> Names => [.. byName.Keys.Order(StringComparer.Ordinal)];
+
+    /// <summary>The vector floor calibrated for a model (H3); the parameter's own default for the doubles.</summary>
+    public static double Floor(string model) => EmbeddingModels.Known.TryGetValue(model, out var m) ? m.MinSimilarity
+        : Parameters.Number(Parameters.Definitions.Single(d => d.Key == "retrieval.minSimilarity").Default);
+
+    /// <summary>
+    /// The similarity floor a space applies with its active model. A space that kept the instance
+    /// calibration (it never chose another value) follows its model: after a switch to a model
+    /// with another calibration, the old floor would let noise in or hide good answers.
+    /// A value the space chose itself always wins.
+    /// </summary>
+    public static double EffectiveFloor(double configured, string model)
+    {
+        var instance = Parameters.Number(Parameters.Defaults()["retrieval.minSimilarity"]!);
+        return Math.Abs(configured - instance) < 1e-9 ? Floor(model) : configured;
+    }
 }
 
 /// <summary>
 /// Port of workers/ingestion/folio/embed.py (folio-lexical-hash-v1). Query vectors must match
 /// the worker's fragment vectors exactly, so both implementations are tested on the same input.
 /// </summary>
-public sealed partial class LexicalHashEmbedder(int dims = 256) : IEmbedder
+public sealed partial class LexicalHashEmbedder(int dims = 256, string name = "folio-lexical-hash-v1") : IEmbedder
 {
     static readonly HashSet<string> Stopwords =
     [
         .. "a al como con cual cuales de del desde donde el en es esta este hay la las lo los me mi para por que quien se su sus tengo un una uno y".Split(' '),
     ];
 
-    public string Name => "folio-lexical-hash-v1";
+    public string Name => name;
     public int Dims => dims;
 
     [GeneratedRegex("[a-z0-9]+")]

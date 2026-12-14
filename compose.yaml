@@ -29,6 +29,8 @@ services:
       # H3: real embeddings when set (with the embed service). Empty keeps the lexical double.
       FOLIO_EMBED_URL: ${FOLIO_EMBED_URL:-}
       FOLIO_EMBED_MODEL: ${FOLIO_EMBED_MODEL:-}
+      # R1: other models a space can be reindexed to, model=url;... (docs/runbook.md).
+      FOLIO_EMBED_MODELS: ${FOLIO_EMBED_MODELS:-}
     depends_on:
       db:
         condition: service_healthy

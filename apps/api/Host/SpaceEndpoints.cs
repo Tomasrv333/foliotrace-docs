@@ -58,6 +58,7 @@ static partial class SpaceEndpoints
         MapLibrary(s);
         MapSources(s);
         MapChat(s);
+        MapIndex(s);
         MapFolders(s);
         MapActivity(s);
         ServiceEndpoints.MapClients(s, (route, permission) => route.Require(permission), http => http.Actor());
@@ -360,8 +361,8 @@ static partial class SpaceEndpoints
         // and the SQL names the space again. Three independent layers keep fragments in their space.
         // H3: exact vector search with the configured model (chosen in evals/h3/umbrales.json), at
         // most two fragments per page so one page cannot fill the evidence budget.
-        s.MapGet("/search", (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
-            Search(db, embedder, http.Actor().Space, q, source, http.RequestAborted)).Require(Permission.DocumentsRead);
+        s.MapGet("/search", (HttpContext http, Db db, EmbedderSet embedders, string? q, string? source) =>
+            Search(db, embedders, http.Actor().Space, q, source, http.RequestAborted)).Require(Permission.DocumentsRead);
 
         s.MapGet("/citations/{fragment:guid}", (HttpContext http, Db db, Guid fragment, Guid document, Guid version) =>
             db.Space(http.Actor().Space, async tx =>
@@ -478,10 +479,12 @@ static partial class SpaceEndpoints
     }
 
     /// <summary>Library search, shared by the web route and the external API (/api/v1/search).</summary>
-    internal static async Task<IResult> Search(Db db, IEmbedder embedder, Guid space, string? q, string? source, CancellationToken aborted)
+    internal static async Task<IResult> Search(Db db, EmbedderSet embedders, Guid space, string? q, string? source, CancellationToken aborted)
     {
         if (q is null || q.Trim().Length is 0 or > 500) return Invalid("invalid_query");
         if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Invalid("invalid_source");
+        var model = await ActiveModel(db, embedders, space);
+        if (embedders.Get(model) is not { } embedder) return Results.Json(new { error = "index_model_unavailable", model }, statusCode: 503);
         var tokens = LexicalHashEmbedder.Tokens(q);
         float[] embedded;
         try
@@ -496,7 +499,7 @@ static partial class SpaceEndpoints
         {
             var (revision, settings) = await ActiveSettings(tx);
             var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
-            var minSimilarity = Parameters.Number(settings["retrieval.minSimilarity"]!);
+            var minSimilarity = EmbedderSet.EffectiveFloor(Parameters.Number(settings["retrieval.minSimilarity"]!), model);
             var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
             var hits = tokens.Count == 0 ? [] : await tx.Rows(
                 "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
@@ -525,6 +528,14 @@ static partial class SpaceEndpoints
             });
         });
     }
+
+    /// <summary>
+    /// R1: the model a space answers with (index_state), or the instance default for a space
+    /// that has no index yet. Questions must be embedded with the same model as its fragments.
+    /// </summary>
+    internal static async Task<string> ActiveModel(Db db, EmbedderSet embedders, Guid space) =>
+        await db.Space(space, tx => tx.Row("SELECT model FROM index_state WHERE space=@s", r => r.GetString(0), ("s", space)))
+        ?? embedders.Default.Name;
 
     /// <summary>
     /// Citation contract (contracts/citation.json): space, document, version, fragment, page and
