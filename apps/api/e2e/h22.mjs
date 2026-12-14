@@ -56,7 +56,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
 const pngSize = (buf) => [buf.readUInt32BE(16), buf.readUInt32BE(20)];
 const docs = {};
 
-await check("seis archivos de cuatro formatos se importan con su vista y su motor", async () => {
+await check("ocho archivos de cuatro formatos se importan con su vista y su motor", async () => {
   const files = [...new Set(cases.filter((c) => c.file).map((c) => c.file))];
   const started = [];
   for (const name of files) started.push([name, await upload(users.ana, name, readFileSync(`${FIX}/${name}`))]);
@@ -67,7 +67,10 @@ await check("seis archivos de cuatro formatos se importan con su vista y su moto
   }
   const list = (await users.lia.get(`/spaces/${NORTE}/documents`)).data;
   const formats = Object.fromEntries(list.map((d) => [d.title, d.format]));
-  assert.deepEqual(formats, { "acta-girada": "image", contrato: "docx", costos: "xlsx", escaneo: "pdf", inventario: "image", recibo: "image" });
+  assert.deepEqual(formats, {
+    "acta-girada": "image", contrato: "docx", costos: "xlsx", escaneo: "pdf", inventario: "image", recibo: "image",
+    memorando: "docx", mixto: "pdf",
+  });
   const [docx] = (await users.lia.get(`/spaces/${NORTE}/documents/${docs["contrato.docx"].document}/versions`)).data;
   assert.deepEqual([docx.format, docx.pages], ["docx", 3]);
   report.documents = docs;
@@ -93,6 +96,7 @@ await check("preguntas etiquetadas: búsqueda en el espacio, cita con anclaje de
     if (e.source) assert.equal(cite.source, e.source, c.id);
     if (e.range) assert.equal(cite.range, e.range, c.id);
     if (e.ocr) assert.equal(cite.ocr, true, c.id);
+    if (e.repeats !== undefined) assert.equal(cite.repeats?.length ?? 0, e.repeats, `${c.id}: repeats`);
     if (e.formula) {
       assert.equal(cite.formulas[e.formula].cached, e.cached);
       assert.equal(cite.formulas[e.formula].computed, e.computed);
