@@ -124,8 +124,11 @@ sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioO
     async Task Complete(Context ctx, string body, JsonObject run)
     {
         await Check(ctx, force: true);
+        // Stored before the event: a client that reacts to message.completed (the trace, a verdict)
+        // must already find the answer completed with its run.
+        await Store(ctx.Actor, ctx.Reply, "completed", body, run, null);
         await Emit(ctx, "message.completed", new { message = ctx.Reply, body, run });
-        await Finish(ctx.Actor, ctx.Reply, "completed", body, run, null);
+        Record("completed", run);
     }
 
     static readonly System.Diagnostics.Metrics.Meter Meter = new("FolioTrace");
@@ -136,11 +139,16 @@ sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioO
     static readonly System.Diagnostics.Metrics.Histogram<double> Generation =
         Meter.CreateHistogram<double>("folio.chat.generation", "ms", "Generation time of an answer");
 
-    Task Finish(Actor actor, Guid reply, string state, string body, JsonObject run, string? error)
+    static void Record(string state, JsonObject run)
     {
         Answers.Add(1, new("state", state), new("outcome", run["outcome"]?.ToString() ?? "none"));
         if (run["firstDeltaMs"] is JsonValue first) FirstDelta.Record(first.GetValue<long>());
         if (run["generationMs"] is JsonValue generation) Generation.Record(generation.GetValue<long>());
+    }
+
+    Task Finish(Actor actor, Guid reply, string state, string body, JsonObject run, string? error)
+    {
+        Record(state, run);
         return Store(actor, reply, state, body, run, error);
     }
 
