@@ -198,6 +198,62 @@
     }
   },
   {
+    "id": "docx-encabezado",
+    "file": "memorando.docx",
+    "format": "docx",
+    "question": "¿Cuál es el número del memorando interno confidencial?",
+    "answer": "MI-2026-018",
+    "expect": {
+      "page": 1,
+      "source": "header/1/default/0",
+      "unit": "pt",
+      "repeats": 1
+    }
+  },
+  {
+    "id": "docx-pie",
+    "file": "memorando.docx",
+    "format": "docx",
+    "question": "¿Cuál es la retención documental del archivo central?",
+    "answer": "5 años",
+    "expect": {
+      "page": 1,
+      "source": "footer/1/default/0",
+      "unit": "pt",
+      "repeats": 1
+    }
+  },
+  {
+    "id": "docx-cuadro",
+    "file": "memorando.docx",
+    "format": "docx",
+    "question": "¿Cuál es la fecha límite para enviar soportes a tesorería?",
+    "answer": "20 de enero de 2026",
+    "expect": {
+      "page": 1,
+      "source": "body/2/txbx[1]",
+      "unit": "pt"
+    }
+  },
+  {
+    "id": "pdf-mixto",
+    "file": "mixto.pdf",
+    "format": "pdf",
+    "question": "¿Cuál es la lectura del medidor de agua?",
+    "answer": "004521",
+    "expect": {
+      "page": 1,
+      "region": [
+        88.0,
+        215.0,
+        346.9,
+        283.1
+      ],
+      "unit": "pt",
+      "ocr": true
+    }
+  },
+  {
     "id": "sin-evidencia",
     "file": null,
     "format": null,

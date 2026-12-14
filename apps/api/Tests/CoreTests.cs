@@ -904,3 +904,57 @@ public class TraceTests
     public void Evaluation_cases_are_read_by_owner_and_admin(string role, Decision expected) =>
         Assert.Equal(expected, Access.Authorize(role, Permission.EvalsRead));
 }
+
+public class SourceKeyTests
+{
+    static string NewKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    static readonly Guid Space = Guid.NewGuid(), Connection = Guid.NewGuid();
+
+    [Fact]
+    public void Previous_keys_open_and_only_the_primary_seals()
+    {
+        string a = NewKey(), b = NewKey();
+        var old = SourceKeyring.From(a, null)!;
+        var (blob, oldId) = old.Seal(Space, Connection, "{\"refresh\":\"r\"}");
+        var rotated = SourceKeyring.From(b, a)!;
+        Assert.Equal(oldId, Assert.Single(rotated.PreviousIds));
+        Assert.NotEqual(oldId, rotated.PrimaryId);
+        Assert.Equal("{\"refresh\":\"r\"}", rotated.Open(oldId, Space, Connection, blob));
+        Assert.Equal(rotated.PrimaryId, rotated.Seal(Space, Connection, "x").KeyId);
+        var moved = rotated.Reseal(oldId, Space, Connection, blob)!.Value;
+        Assert.Equal(rotated.PrimaryId, moved.KeyId);
+        Assert.Null(rotated.Reseal(moved.KeyId, Space, Connection, moved.Sealed));
+        // After removing the previous key the resealed blob still opens with the new key alone.
+        var only = SourceKeyring.From(b, null)!;
+        Assert.Equal("{\"refresh\":\"r\"}", only.Open(moved.KeyId, Space, Connection, moved.Sealed));
+        Assert.Throws<UnknownSourceKeyException>(() => only.Open(oldId, Space, Connection, blob));
+    }
+
+    [Fact]
+    public void Resealing_keeps_the_connection_binding()
+    {
+        string a = NewKey(), b = NewKey();
+        var (blob, oldId) = SourceKeyring.From(a, null)!.Seal(Space, Connection, "secreto");
+        var rotated = SourceKeyring.From(b, a)!;
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => rotated.Reseal(oldId, Space, Guid.NewGuid(), blob));
+        var moved = rotated.Reseal(oldId, Space, Connection, blob)!.Value;
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => rotated.Open(moved.KeyId, Guid.NewGuid(), Connection, moved.Sealed));
+    }
+
+    [Fact]
+    public void Configuration_is_validated()
+    {
+        string a = NewKey(), b = NewKey(), c = NewKey();
+        Assert.Null(SourceKeyring.From(null, null));
+        Assert.Null(SourceKeyring.From("", " "));
+        Assert.Throws<InvalidOperationException>(() => SourceKeyring.From(null, a));
+        Assert.Throws<InvalidOperationException>(() => SourceKeyring.From("bm8=", null));
+        Assert.Throws<InvalidOperationException>(() => SourceKeyring.From(a, "no es base64!"));
+        var ring = SourceKeyring.From(a, $"{b}; {c},{a}\n{b}")!;
+        // The primary listed again as previous and duplicates are ignored.
+        Assert.Equal(2, ring.PreviousIds.Count);
+        Assert.DoesNotContain(ring.PrimaryId, ring.PreviousIds);
+        Assert.Equal(12, ring.PrimaryId.Length);
+        Assert.False(ring.Knows(null));
+    }
+}

@@ -46,16 +46,19 @@
    ]
   },
   "kind": {
-   "description": "DOCX block kind",
+   "description": "DOCX block kind (header, footer and textbox since I1)",
    "enum": [
     "heading",
     "paragraph",
     "table-row",
-    "image"
+    "image",
+    "header",
+    "footer",
+    "textbox"
    ]
   },
   "source": {
-   "description": "DOCX source block in body order, e.g. body/12 or body/5/tr[3] or body/18/img[1]",
+   "description": "DOCX source block, e.g. body/12, body/5/tr[3], body/18/img[1], body/4/txbx[1] or header/1/default/0",
    "type": "string",
    "maxLength": 100
   },
@@ -143,6 +146,43 @@
       }
      }
     }
+   }
+  },
+  "repeats": {
+   "description": "Other pages of the DOCX rendition where the same header or footer appears (I1)",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "page",
+     "region"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "page": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "region": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    }
+   }
+  },
+  "image": {
+   "description": "Box (pt) of the scanned image a block was read from with OCR, on a PDF page that also has native text (I1)",
+   "type": "array",
+   "minItems": 4,
+   "maxItems": 4,
+   "items": {
+    "type": "number",
+    "minimum": 0
    }
   },
   "approximate": {

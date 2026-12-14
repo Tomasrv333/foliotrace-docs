@@ -13,6 +13,8 @@ export type Citation = {
   region: number[];
   unit?: "pt" | "px" | "cell";
   source?: string;
+  kind?: string;
+  repeats?: { page: number; region: number[] }[];
   sheet?: string;
   range?: string;
   cells?: string[][];
@@ -131,6 +133,13 @@ export default function Evidence({ resolved, index }: { resolved: Resolved; inde
         {docx ? " de la vista fija" : ""}
       </p>
       {docx && c.source && <p className="note">Bloque de origen en el DOCX: {c.source}</p>}
+      {docx && (c.kind === "header" || c.kind === "footer") && (
+        <p className="note">
+          {c.kind === "header" ? "Encabezado" : "Pie de página"} del documento
+          {c.repeats?.length ? `; se repite en ${c.repeats.length + 1} páginas` : ""}
+        </p>
+      )}
+      {docx && c.kind === "textbox" && <p className="note">Cuadro de texto</p>}
       {ocr}
       <a
         className="open-file"

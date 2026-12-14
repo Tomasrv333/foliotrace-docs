@@ -3,7 +3,8 @@
 #   deploy/folio up | down | ps | logs [service] | migrate
 #   deploy/folio invite --space-name "Estudio Norte" --email ana@norte.example --role owner
 #   deploy/folio service-client --space ID --name "Intranet" --scopes documents.read,search.query
-#   deploy/folio retention | db-check
+#   deploy/folio retention | db-check | sources-keys | sources-reseal
+#   deploy/folio rotate-sources-key   new primary key, the current one kept as previous (F3)
 #   deploy/folio backup [dir] | restore <dir>
 #   deploy/folio compose <any docker compose arguments>
 set -eu
@@ -23,7 +24,22 @@ case "$command" in
   ps) compose ps "$@" ;;
   logs) compose logs --tail 200 "$@" ;;
   migrate) compose run --rm migrate ;;
-  invite|service-client|retention|db-check) compose run --rm --no-deps -T api "$command" "$@" ;;
+  invite|service-client|retention|db-check|sources-keys|sources-reseal) compose run --rm --no-deps -T api "$command" "$@" ;;
+  rotate-sources-key)
+    # The current key moves to FOLIO_SOURCES_PREVIOUS_KEYS so nothing stops opening; the API
+    # reseals in the background and `sources-keys` says when the previous key can be removed.
+    current=$(sed -n 's/^FOLIO_SOURCES_KEY=//p' "$ENV_FILE" | tail -1)
+    previous=$(sed -n 's/^FOLIO_SOURCES_PREVIOUS_KEYS=//p' "$ENV_FILE" | tail -1)
+    [ -n "$current" ] || { echo "FOLIO_SOURCES_KEY is empty in $ENV_FILE" >&2; exit 1; }
+    new=$(openssl rand -base64 32)
+    tmp=$(mktemp "$ENV_FILE.XXXXXX")
+    grep -v -e '^FOLIO_SOURCES_KEY=' -e '^FOLIO_SOURCES_PREVIOUS_KEYS=' "$ENV_FILE" > "$tmp" || true
+    printf 'FOLIO_SOURCES_KEY=%s\nFOLIO_SOURCES_PREVIOUS_KEYS=%s\n' "$new" "${previous:+$previous,}$current" >> "$tmp"
+    chmod 600 "$tmp" && mv "$tmp" "$ENV_FILE"
+    echo "New primary key written to $ENV_FILE; copy it to the secrets manager. Restarting the API." >&2
+    if [ -n "${FOLIO_SKIP_BUILD:-}" ]; then compose up -d --no-build --wait api; else compose up -d --wait api; fi
+    compose run --rm --no-deps -T api sources-reseal
+    compose run --rm --no-deps -T api sources-keys ;;
   backup) FOLIO_ENV_FILE=$ENV_FILE "$HERE/backup.sh" "$@" ;;
   restore) FOLIO_ENV_FILE=$ENV_FILE "$HERE/restore.sh" "$@" ;;
   compose) compose "$@" ;;

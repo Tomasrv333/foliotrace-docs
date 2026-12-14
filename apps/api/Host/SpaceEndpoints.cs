@@ -556,7 +556,7 @@ static partial class SpaceEndpoints
         return citation;
     }
 
-    static readonly string[] CitationAnchors = ["unit", "source", "kind", "sheet", "range", "cells", "formulas", "table", "ocr", "confidence", "continues", "approximate"];
+    static readonly string[] CitationAnchors = ["unit", "source", "kind", "sheet", "range", "cells", "formulas", "table", "ocr", "confidence", "continues", "repeats", "image", "approximate"];
 }
 
 /// <summary>
