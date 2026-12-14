@@ -1,0 +1,21 @@
+{
+  "documento": "evals/scale/corpus.py --docs 1 --pages 150 --scanned 1 (PDF ficticio, 150 páginas escaneadas a 150 dpi)",
+  "medido": "2026-12-14, contenedor de 4 vCPU, imagen del worker, jobs.parse con FOLIO_PARSE_SECONDS=120",
+  "antes_fijo": {
+    "ok": false,
+    "error": "limits_exceeded",
+    "seconds": 240.2,
+    "cpu_budget_s": 120,
+    "wall_limit_s": 240,
+    "nota": "FOLIO_PARSE_SECONDS_PER_PAGE=0 reproduce el tope anterior"
+  },
+  "ahora_por_pagina": {
+    "ok": true,
+    "pages": 150,
+    "ocr_pages": 150,
+    "blocks": 1899,
+    "seconds": 275.6,
+    "cpu_budget_s": 570,
+    "wall_limit_s": 1140
+  }
+}

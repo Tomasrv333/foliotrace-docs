@@ -60,7 +60,7 @@ Un trabajo así dura más que el lease de 300 s, así que el worker renueva el l
 - Ningún resultado del índice pertenece a documentos en la papelera o a versiones inactivas.
 - Construir el índice tardó 18 s.
 
-Escaneo largo: un PDF ficticio de 150 páginas escaneadas (`evals/scale/corpus.py --pages 150 --scanned 1`) con el tope fijo anterior y con el nuevo presupuesto; resultado en `evals/runs/scale-escaneo-largo.json`.
+Escaneo largo (`evals/runs/scale-escaneo-largo.json`): un PDF ficticio de 150 páginas escaneadas (`evals/scale/corpus.py --pages 150 --scanned 1`). Con el tope fijo anterior se rechaza con `limits_exceeded` a los 240 s. Con el presupuesto nuevo (570 s de CPU, 1 140 s de pared) termina en 276 s con OCR en las 150 páginas y 1 899 bloques.
 
 Pruebas:
 
