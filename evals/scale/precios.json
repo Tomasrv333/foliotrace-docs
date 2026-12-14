@@ -1,0 +1,33 @@
+{
+ "checked": "2026-12-13",
+ "note": "Public list prices in USD without taxes, checked on the date above. EUR prices converted with eur_usd. They are assumptions for the projection, not invoices; update this file and re-run evals/scale/cost.py when they change.",
+ "eur_usd": {"value": 1.0785, "source": "https://tradingeconomics.com/euro-area/currency", "date": "2026-12-11"},
+ "cop_usd": {"value": 3507, "source": "TRM 2026-12-12 (Notion page of D5 options)", "date": "2026-12-12"},
+ "servers": {
+  "hetzner-cx33": {"label": "Hetzner CX33 (4 vCPU, 8 GB, 80 GB NVMe, Alemania/Finlandia)", "eur": 8.99, "vcpu": 4, "ram_gb": 8, "disk_gb": 80,
+                   "backup_share": 0.2, "available": false, "source": "https://www.hetzner.com/cloud/cost-optimized"},
+  "hetzner-cx43": {"label": "Hetzner CX43 (8 vCPU, 16 GB, 160 GB NVMe)", "eur": 16.49, "vcpu": 8, "ram_gb": 16, "disk_gb": 160,
+                   "backup_share": 0.2, "available": false, "source": "https://www.hetzner.com/cloud/cost-optimized"},
+  "hetzner-cpx32": {"label": "Hetzner CPX32 (4 vCPU, 8 GB, 160 GB, Helsinki)", "eur": 30.49, "vcpu": 4, "ram_gb": 8, "disk_gb": 160,
+                    "backup_share": 0.2, "available": false, "source": "https://www.hetzner.com/cloud/regular-performance"},
+  "do-8gb": {"label": "DigitalOcean Basic (4 vCPU, 8 GB)", "usd": 48.0, "vcpu": 4, "ram_gb": 8, "disk_gb": 160,
+             "backup_share": 0.3, "available": true, "source": "https://www.digitalocean.com/pricing/droplets"},
+  "do-16gb": {"label": "DigitalOcean Basic (8 vCPU, 16 GB)", "usd": 96.0, "vcpu": 8, "ram_gb": 16, "disk_gb": 320,
+              "backup_share": 0.3, "available": true, "source": "https://www.digitalocean.com/pricing/droplets"}
+ },
+ "object_storage": {"label": "Cloudflare R2 Standard", "usd_gb_month": 0.015, "usd_gb_month_from_2027_new_accounts": 0.0185,
+                    "free_gb": 10, "source": "https://developers.cloudflare.com/r2/pricing/"},
+ "backups": {"daily_copies_kept": 14, "dump_ratio": 0.6,
+             "note": "deploy/backup.sh writes a full pg_dump -Fc plus a tar.gz of the objects every time; dump_ratio is the assumed size of the compressed dump relative to the live database (vectors compress poorly)."},
+ "generation": {
+  "gemini-2.5-flash-lite": {"in": 0.10, "out": 0.40, "source": "https://aistudio.google.com/docs/pricing"},
+  "gemini-3.1-flash-lite": {"in": 0.25, "out": 1.50, "source": "https://aistudio.google.com/docs/pricing"},
+  "gemini-3.8-flash-2027": {"in": 1.50, "out": 7.50, "source": "https://aistudio.google.com/docs/pricing (price from 2027-01-01)"}
+ },
+ "unmeasured_options": {
+  "azure-managed": {"label": "B. Azure gestionado (Container Apps + PostgreSQL Flexible + Blob)", "usd_low": 120, "usd_high": 180,
+                    "source": "Estimate in the D5 options page; not modelled from these measurements"},
+  "neon-hybrid": {"label": "C. VPS pequeño + Neon + R2", "usd_low": 25, "usd_high": 40,
+                  "source": "Estimate in the D5 options page; not modelled from these measurements"}
+ }
+}
