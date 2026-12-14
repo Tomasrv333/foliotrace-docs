@@ -128,6 +128,44 @@ public class EmbeddingTests
     }
 }
 
+public class ReindexTests
+{
+    [Fact]
+    public void The_second_double_matches_the_python_worker_too()
+    {
+        // workers/ingestion/folio/embed.py: LexicalHashEmbedder(512), same text as above.
+        var set = new EmbedderSet(new LexicalHashEmbedder());
+        var e = set.Get("folio-lexical-hash-v1-512")!;
+        Assert.Equal(512, e.Dims);
+        var v = e.Embed("¿Cuántos días tengo para registrar los gastos de Señor Pérez?");
+        var expected = new Dictionary<int, double> { [46] = 0.408248, [116] = -0.408248, [201] = -0.408248, [278] = 0.408248, [394] = -0.408248, [409] = 0.408248 };
+        for (var i = 0; i < v.Length; i++)
+            Assert.Equal(expected.GetValueOrDefault(i), v[i], 5);
+        Assert.Equal(["folio-lexical-hash-v1", "folio-lexical-hash-v1-512"], set.Names);
+        Assert.Null(set.Get("granite-embedding-multilingual-278m-f16"));
+    }
+
+    [Fact]
+    public void Other_models_must_be_known_and_well_formed()
+    {
+        var others = EmbeddingModels.ParseOthers("granite-embedding-multilingual-278m-f16=http://embed-granite:8080; embeddinggemma-300m-q8_0=http://embed:8080");
+        Assert.Equal(["granite-embedding-multilingual-278m-f16", "embeddinggemma-300m-q8_0"], others.Select(o => o.Model.Name));
+        Assert.Equal("http://embed-granite:8080", others[0].Url);
+        Assert.Empty(EmbeddingModels.ParseOthers(null));
+        Assert.Throws<ArgumentException>(() => EmbeddingModels.ParseOthers("modelo-inventado=http://x"));
+        Assert.Throws<ArgumentException>(() => EmbeddingModels.ParseOthers("granite-embedding-multilingual-278m-f16"));
+    }
+
+    [Fact]
+    public void Reindexing_is_managed_by_owners_and_admins()
+    {
+        foreach (var role in new[] { Roles.Owner, Roles.Admin })
+            Assert.Equal(Decision.Allowed, Access.Authorize(role, Permission.IndexManage));
+        foreach (var role in new[] { Roles.Editor, Roles.Reader })
+            Assert.Equal(Decision.Forbidden, Access.Authorize(role, Permission.IndexManage));
+    }
+}
+
 [CollectionDefinition("calibration", DisableParallelization = true)]
 public class CalibrationCollection;
 
@@ -150,6 +188,25 @@ public class EmbeddingModelTests
             Assert.Contains($"document=\"{model.DocumentPrompt}\"", worker);
         }
         Assert.Contains(frozen["selected"]!["embedder"]!.GetValue<string>(), EmbeddingModels.Known.Keys);
+    }
+
+    [Fact]
+    public void A_space_that_kept_the_instance_floor_follows_its_active_model()
+    {
+        Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(0.5305));
+        try
+        {
+            // Instance on EmbeddingGemma; a space switched to Granite uses Granite's calibration.
+            Assert.Equal(0.6781, EmbedderSet.EffectiveFloor(0.5305, "granite-embedding-multilingual-278m-f16"));
+            Assert.Equal(0.5305, EmbedderSet.EffectiveFloor(0.5305, "embeddinggemma-300m-q8_0"));
+            Assert.Equal(0.35, EmbedderSet.EffectiveFloor(0.5305, "folio-lexical-hash-v1"));
+            // A value the space published itself always wins.
+            Assert.Equal(0.6, EmbedderSet.EffectiveFloor(0.6, "granite-embedding-multilingual-278m-f16"));
+        }
+        finally
+        {
+            Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(0.35));
+        }
     }
 
     [Fact]
@@ -673,5 +730,155 @@ public class ServiceAccessTests
         Assert.Equal(30, defaults["retention.trashDays"]!.GetValue<int>());
         Assert.Empty(Parameters.Validate(new JsonObject { ["retention.chatDays"] = 0 }).Errors);
         Assert.Equal("range", Parameters.Validate(new JsonObject { ["retention.chatDays"] = -1 }).Errors.Single().Code);
+    }
+}
+
+public class TrashTests
+{
+    static readonly DateTimeOffset Retired = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    // Retirar y restaurar: editor y propietario. Ver la papelera: también administración. Vaciar: solo propietario.
+    [InlineData("owner", "documents.delete", Decision.Allowed)]
+    [InlineData("editor", "documents.delete", Decision.Allowed)]
+    [InlineData("admin", "documents.delete", Decision.Forbidden)]
+    [InlineData("reader", "documents.delete", Decision.Forbidden)]
+    [InlineData("admin", "trash.read", Decision.Allowed)]
+    [InlineData("editor", "trash.read", Decision.Allowed)]
+    [InlineData("reader", "trash.read", Decision.Forbidden)]
+    [InlineData("owner", "trash.purge", Decision.Allowed)]
+    [InlineData("admin", "trash.purge", Decision.Forbidden)]
+    [InlineData("editor", "trash.purge", Decision.Forbidden)]
+    [InlineData("reader", "trash.purge", Decision.Forbidden)]
+    public void Trash_permissions_follow_the_matrix(string role, string permission, Decision expected) =>
+        Assert.Equal(expected, Access.Authorize(role, permission));
+
+    [Fact]
+    public void Purge_is_due_after_the_configured_days()
+    {
+        Assert.Equal(Retired.AddDays(30), Trash.PurgeAt(Retired, 30));
+        Assert.False(Trash.Due(Retired, 30, Retired.AddDays(30).AddSeconds(-1)));
+        Assert.True(Trash.Due(Retired, 30, Retired.AddDays(30)));
+        // Shortening the parameter applies to what is already in the trash.
+        Assert.True(Trash.Due(Retired, 7, Retired.AddDays(10)));
+    }
+
+    [Fact]
+    public void Days_left_count_whole_days_and_never_go_negative()
+    {
+        Assert.Equal(30, Trash.DaysLeft(Retired, 30, Retired));
+        Assert.Equal(29, Trash.DaysLeft(Retired, 30, Retired.AddHours(1)));
+        Assert.Equal(0, Trash.DaysLeft(Retired, 30, Retired.AddDays(29.5)));
+        Assert.Equal(0, Trash.DaysLeft(Retired, 30, Retired.AddDays(40)));
+    }
+
+    [Fact]
+    public void Moving_and_restoring_check_the_current_state()
+    {
+        Assert.Null(Trash.CheckMove(exists: true, inTrash: false));
+        Assert.Equal("already_in_trash", Trash.CheckMove(true, true));
+        Assert.Equal("not_found", Trash.CheckMove(false, false));
+        Assert.Null(Trash.CheckRestore(true, true));
+        Assert.Equal("not_in_trash", Trash.CheckRestore(true, false));
+        Assert.Equal("not_found", Trash.CheckRestore(false, false));
+        Assert.False(Trash.CanPurge(ingestionLeased: true));
+        Assert.True(Trash.CanPurge(false));
+    }
+}
+
+public class FolderTests
+{
+    // legal > contratos > 2026 ; finanzas (root)
+    static Dictionary<string, string?> Tree() => new()
+    {
+        ["legal"] = null, ["contratos"] = "legal", ["2026"] = "contratos", ["finanzas"] = null,
+    };
+
+    [Theory]
+    [InlineData("finanzas", "legal", null)]
+    [InlineData("finanzas", null, null)]
+    [InlineData("legal", "legal", "folder_cycle")]
+    [InlineData("legal", "2026", "folder_cycle")]
+    [InlineData("contratos", "2026", "folder_cycle")]
+    [InlineData("finanzas", "no-existe", "unknown_parent")]
+    [InlineData("nueva", "2026", null)]
+    public void Parents_cannot_form_cycles(string key, string? parent, string? error)
+    {
+        var tree = Tree();
+        tree.TryAdd(key, null);
+        Assert.Equal(error, Folders.CheckParent(key, parent, tree));
+    }
+
+    [Fact]
+    public void Depth_counts_the_subtree_that_moves()
+    {
+        var tree = new Dictionary<string, string?> { ["a"] = null, ["b"] = "a", ["c"] = "b", ["d"] = "c", ["e"] = "d", ["f"] = "e", ["x"] = null, ["y"] = "x" };
+        Assert.Equal("folder_too_deep", Folders.CheckParent("g", "f", new Dictionary<string, string?>(tree) { ["g"] = null }));
+        Assert.Null(Folders.CheckParent("g", "e", new Dictionary<string, string?>(tree) { ["g"] = null }));
+        // x has a child: hanging x under e puts y at level 7.
+        Assert.Equal("folder_too_deep", Folders.CheckParent("x", "e", tree));
+        Assert.Null(Folders.CheckParent("x", "d", tree));
+    }
+
+    [Fact]
+    public void Subtree_includes_every_descendant() =>
+        Assert.Equal(["2026", "contratos", "legal"], Folders.Subtree("legal", Tree()).Order());
+
+    [Fact]
+    public void The_unfiled_filter_is_not_a_valid_key() =>
+        Assert.Equal("key", Catalogs.Validate(new CatalogEntry(Folders.Unfiled, "x", true, 0)));
+}
+
+public class SourceKeyTests
+{
+    static string NewKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    static readonly Guid Space = Guid.NewGuid(), Connection = Guid.NewGuid();
+
+    [Fact]
+    public void Previous_keys_open_and_only_the_primary_seals()
+    {
+        string a = NewKey(), b = NewKey();
+        var old = SourceKeyring.From(a, null)!;
+        var (blob, oldId) = old.Seal(Space, Connection, "{\"refresh\":\"r\"}");
+        var rotated = SourceKeyring.From(b, a)!;
+        Assert.Equal(oldId, Assert.Single(rotated.PreviousIds));
+        Assert.NotEqual(oldId, rotated.PrimaryId);
+        Assert.Equal("{\"refresh\":\"r\"}", rotated.Open(oldId, Space, Connection, blob));
+        Assert.Equal(rotated.PrimaryId, rotated.Seal(Space, Connection, "x").KeyId);
+        var moved = rotated.Reseal(oldId, Space, Connection, blob)!.Value;
+        Assert.Equal(rotated.PrimaryId, moved.KeyId);
+        Assert.Null(rotated.Reseal(moved.KeyId, Space, Connection, moved.Sealed));
+        // After removing the previous key the resealed blob still opens with the new key alone.
+        var only = SourceKeyring.From(b, null)!;
+        Assert.Equal("{\"refresh\":\"r\"}", only.Open(moved.KeyId, Space, Connection, moved.Sealed));
+        Assert.Throws<UnknownSourceKeyException>(() => only.Open(oldId, Space, Connection, blob));
+    }
+
+    [Fact]
+    public void Resealing_keeps_the_connection_binding()
+    {
+        string a = NewKey(), b = NewKey();
+        var (blob, oldId) = SourceKeyring.From(a, null)!.Seal(Space, Connection, "secreto");
+        var rotated = SourceKeyring.From(b, a)!;
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => rotated.Reseal(oldId, Space, Guid.NewGuid(), blob));
+        var moved = rotated.Reseal(oldId, Space, Connection, blob)!.Value;
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => rotated.Open(moved.KeyId, Guid.NewGuid(), Connection, moved.Sealed));
+    }
+
+    [Fact]
+    public void Configuration_is_validated()
+    {
+        string a = NewKey(), b = NewKey(), c = NewKey();
+        Assert.Null(SourceKeyring.From(null, null));
+        Assert.Null(SourceKeyring.From("", " "));
+        Assert.Throws<InvalidOperationException>(() => SourceKeyring.From(null, a));
+        Assert.Throws<InvalidOperationException>(() => SourceKeyring.From("bm8=", null));
+        Assert.Throws<InvalidOperationException>(() => SourceKeyring.From(a, "no es base64!"));
+        var ring = SourceKeyring.From(a, $"{b}; {c},{a}\n{b}")!;
+        // The primary listed again as previous and duplicates are ignored.
+        Assert.Equal(2, ring.PreviousIds.Count);
+        Assert.DoesNotContain(ring.PrimaryId, ring.PreviousIds);
+        Assert.Equal(12, ring.PrimaryId.Length);
+        Assert.False(ring.Knows(null));
     }
 }

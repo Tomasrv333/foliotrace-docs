@@ -319,7 +319,7 @@ def build_hnsw(conn, dims, model, memory="1GB") -> dict:
     # pgvector builds much faster when the graph fits in maintenance_work_mem (session setting).
     conn.execute(sql.SQL("SET maintenance_work_mem = {}").format(sql.Literal(memory)))
     # A parallel build keeps the graph in shared memory, and Docker gives /dev/shm only 64 MB by
-    # default ("could not resize shared memory segment"). Build serially; see docs/adr/010.
+    # default ("could not resize shared memory segment"). Build serially; see docs/adr/011-escala-costo-r3.md.
     conn.execute("SET max_parallel_maintenance_workers = 0")
     mem = conn.execute("SHOW maintenance_work_mem").fetchone()[0]
     t = time.perf_counter()

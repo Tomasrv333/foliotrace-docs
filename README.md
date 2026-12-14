@@ -110,6 +110,7 @@ En Administración › Fuentes, un propietario o administrador crea conexiones: 
 Configuración de la API:
 
 - `Folio__Sources__Key`: 32 bytes en base64 que sellan (AES-GCM) los tokens de las conexiones. Guardarla fuera del repositorio y de la base; sin ella no se puede autorizar Drive.
+- `Folio__Sources__PreviousKeys` (F3): claves anteriores separadas por comas, que solo abren credenciales hasta que la API las resella con la primaria (cada `Folio__Sources__ResealIntervalMinutes`, 60 por defecto; 0 lo desactiva). `dotnet run --project apps/api/Host -- sources-keys` cuenta las credenciales por clave y `sources-reseal` resella a demanda. Prueba: `node apps/api/e2e/f3.mjs` con los servicios de h23.mjs.
 - `Folio__Sources__LocalRoots`: carpetas autorizadas, `nombre=/ruta;otro=/ruta`. Montarlas en modo lectura para el proceso de la API. Las conexiones guardan solo el nombre; no se siguen enlaces ni se sale de la raíz.
 - `Folio__Drive__ClientId`, `Folio__Drive__ClientSecret`, `Folio__Drive__ApiKey` y `Folio__Drive__AppId` habilitan Drive. Las URL (`AuthUrl`, `TokenUrl`, `RevokeUrl`, `UserInfoUrl`, `ApiBase`, `PickerUrl`) solo se definen para el simulador.
 
@@ -202,6 +203,33 @@ deploy/rehearse.sh                                               # instalación 
 
 apps/api/e2e/h5.mjs escribe out/h5.json y deploy/rehearse.sh out/rehearsal/. Ver docs/adr/009-despliegue-h5.md y docs/runbook.md.
 
+## Reindexar sin volver a importar (R1)
+
+Cada espacio tiene su modelo de embeddings activo (`index_state`). Cambiarlo no exige los originales: el worker calcula vectores del modelo nuevo desde el texto guardado de cada fragmento, en segundo plano, mientras el espacio sigue respondiendo con el índice activo, y el cambio se hace en una transacción por espacio. El índice anterior se conserva para volver atrás. Se opera en Administración > Índice (permiso `index.manage`, propietarios y administradores) o con `python -m folio.reindex --model M --space S|--all [--activate]` en el worker.
+
+Los modelos disponibles son el configurado (`FOLIO_EMBED_*` / `Folio__Embedder__*`), los de `FOLIO_EMBED_MODELS` (worker) y `Folio__Embedder__Others` (API), ambos `modelo=url;...`, y los dos dobles léxicos (`folio-lexical-hash-v1` de 256 dimensiones y `folio-lexical-hash-v1-512`), que permiten probar el cambio sin descargar modelos:
+
+~~~sh
+docker compose run --rm -e DATABASE_URL=$ADMIN_DSN -e FOLIO_EVALS=/evals -v ./evals:/evals:ro worker python -m unittest discover -s tests -p "test_reindex.py"
+node apps/api/e2e/r1.mjs   # preparar, activar, importar con el modelo nuevo, volver atrás y cancelar
+~~~
+
+Ver docs/adr/012-reindexacion-r1.md y la sección de cambio de modelo de docs/runbook.md.
+
+## Carpetas y actividad (U1)
+
+Carpetas muestra el árbol del espacio con el número de documentos de cada carpeta y sus subcarpetas, «Sin carpeta» y «Todos los documentos». Propietarios y editores (`documents.move`) seleccionan documentos y los mueven a otra carpeta activa o fuera de toda carpeta; propietarios y administradores (`catalogs.write`) crean carpetas y subcarpetas allí mismo, hasta 6 niveles, o en Catálogos eligiendo la carpeta superior. Mover no cambia versiones ni citas y queda en Auditoría. Actividad lista las importaciones del espacio (cargas y fuentes) con su estado, intentos, el error legible y, para quien puede subir, el botón de reintento. API: `GET /folders`, `POST /documents/move`, `GET /jobs` y `GET /documents?folder=<clave>&deep=true` o `folder=_none`.
+
+Validación, con los mismos servicios que H2.1: `node apps/api/e2e/u1.mjs` (escribe out/u1.json). Ver docs/adr/010-carpetas-actividad-u1.md.
+
+## Papelera
+
+Retirar un documento desde la biblioteca (editor o propietario, permiso `documents.delete`) lo mueve a la papelera: deja de aparecer en la biblioteca, la búsqueda, el chat, las citas, los archivos y `/api/v1`, pero no se borra nada y la biblioteca ofrece deshacer. En la papelera (`trash.read`: propietario, administración y edición) se ve quién lo retiró y cuántos días le quedan; quien puede retirar lo restaura con sus revisiones, etiquetas y carpeta. Mientras está en la papelera no admite revisiones, reintentos ni reimportaciones (`document_in_trash`). El propietario puede eliminarlo antes de tiempo (`trash.purge`, con confirmación). La retención horaria purga lo que lleva más de `retention.trashDays` (30 por defecto, configurable en Parámetros) con sus versiones, fragmentos, citas de chats y objetos. Cada paso queda en la auditoría (`document.trashed`, `document.restored`, `document.purged`, `retention.documents_purged`). Migración infra/011.sql.
+
+~~~sh
+node apps/api/e2e/trash.mjs   # permisos, ocultación, restauración, purga manual y por retención, aislamiento entre espacios
+~~~
+
 ## Escala y costo (R3)
 
 Banco con el escenario de la spec: 500 PDF ficticios de 20 páginas (20 % escaneados, con OCR), 2 000 preguntas, HNSW frente a búsqueda exacta, 10 veces el corpus y generación local. Con Compose levantado con `--profile embed`, migraciones aplicadas y los modelos descargados (`python infra/embed/pull.py` y `--generator`):
@@ -212,7 +240,7 @@ evals/scale/run.sh                                         # corrida completa: u
 DOCS=6 PAGES=3 QUERIES=40 GENERATE=2 OUT=out/scale-ci evals/scale/run.sh   # versión corta de CI
 ~~~
 
-Escribe out/scale/scale.json, scale-ingest.jsonl, stats.jsonl (`docker stats`) y cost.md con la proyección por opción de D5. Los precios viven en evals/scale/precios.json con fecha y fuente; al cambiarlos basta `python evals/scale/cost.py --report out/scale/scale.json --prices evals/scale/precios.json --out out/scale`. Resultados de la corrida de referencia en evals/runs/scale-500.json y decisión en docs/adr/010-escala-costo.md.
+Escribe out/scale/scale.json, scale-ingest.jsonl, stats.jsonl (`docker stats`) y cost.md con la proyección por opción de D5. Los precios viven en evals/scale/precios.json con fecha y fuente; al cambiarlos basta `python evals/scale/cost.py --report out/scale/scale.json --prices evals/scale/precios.json --out out/scale`. Resultados de la corrida de referencia en evals/runs/scale-500.json y decisión en docs/adr/011-escala-costo-r3.md.
 
 ## Ensayo H0.1
 

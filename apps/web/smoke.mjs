@@ -36,11 +36,18 @@ try {
   for (const width of [390, 1024, 1440]) {
     const { context, page } = await signIn(width, fixture.owner);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones"]) {
+    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones", "papelera", "indice"]) {
       const response = await page.goto(`${WEB}/${route}`);
       assert.equal(response.status(), 200);
       await page.locator(".content h1").waitFor();
       assert(await noOverflow(page), `overflow ${route} ${width}`);
+      if (route === "indice") {
+        // R1: active model, the other configured model and an action that needs a choice.
+        await page.getByText("folio-lexical-hash-v1", { exact: true }).first().waitFor();
+        await page.getByRole("radio", { name: /folio-lexical-hash-v1-512/ }).waitFor();
+        assert(await button("Preparar índice").isDisabled(), "a model must be chosen first");
+        if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/indice-${width}.png`, fullPage: true });
+      }
       if (!route) {
         await page.getByRole("searchbox").fill("¿Qué plazo tengo para registrar gastos?");
         await page.keyboard.press("Enter");
@@ -118,13 +125,22 @@ try {
     await page.locator(".record").first().waitFor();
     assert.equal(await page.getByRole("button", { name: "Subir archivo" }).count(), 0, "reader cannot upload");
     assert.equal(await page.getByRole("button", { name: /nueva revisión/ }).count(), 0);
-    for (const hidden of ["Miembros", "Parámetros", "Auditoría"])
+    assert.equal(await page.getByRole("button", { name: /a la papelera/ }).count(), 0, "reader cannot retire");
+    for (const hidden of ["Miembros", "Parámetros", "Auditoría", "Papelera", "Índice"])
       assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
     await page.goto(WEB + "/parametros");
     await page.getByRole("status").getByText(/no incluye esta sección/).waitFor();
     await page.goto(WEB + "/catalogos");
     await page.getByText(/Solo lectura/).waitFor();
     assert.equal(await page.getByRole("button", { name: /Añadir/ }).count(), 0);
+    // U1: a reader browses folders and activity but cannot create folders, move or retry.
+    await page.goto(WEB + "/carpetas");
+    await page.locator(".folder-node").first().waitFor();
+    assert.equal(await page.locator("main").getByRole("checkbox").count(), 0, "reader cannot move");
+    assert.equal(await page.getByRole("button", { name: "Crear" }).count(), 0, "reader cannot create folders");
+    await page.goto(WEB + "/actividad");
+    await page.getByRole("group", { name: "Filtrar por estado" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Reintentar/ }).count(), 0);
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await page.waitForURL(/\/ingresar/);
     await page.goto(WEB + "/");
@@ -162,6 +178,84 @@ try {
     if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/biblioteca-carga.png` });
     await context.close();
     console.log("OK carga de PDF y reimportación sin duplicar");
+  }
+  {
+    // U1: the upload appears in Actividad; a folder is created, a document moved into it and counted.
+    const { context, page } = await signIn(1024, fixture.owner);
+    await page.goto(WEB + "/actividad");
+    const job = page.locator(".job", { hasText: "Reglamento de viajes" }).first();
+    await job.getByText("Lista", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^Lista/ }).click();
+    await page.getByRole("button", { name: /^Lista/, pressed: true }).waitFor();
+    assert.equal(await page.locator('.job:not([data-state="done"])').count(), 0, "filter by state");
+    assert(await noOverflow(page));
+    await page.goto(WEB + "/carpetas");
+    await page.getByPlaceholder("Nueva carpeta").fill("Viajes");
+    await page.getByRole("button", { name: "Crear" }).click();
+    const notice = page.locator(".notice");
+    await notice.getByText(/Carpeta «Viajes» creada/).waitFor();
+    await page.getByRole("checkbox", { name: "Seleccionar Reglamento de viajes" }).check();
+    await page.getByRole("combobox", { name: "Carpeta de destino" }).selectOption({ label: "Viajes" });
+    await page.getByRole("button", { name: "Mover", exact: true }).click();
+    await notice.getByText(/Se movió 1 documento a «Viajes»/).waitFor();
+    const node = page.locator(".folder-node", { hasText: "Viajes" });
+    assert.equal(await node.locator("small").innerText(), "1");
+    await node.click();
+    await page.getByRole("region", { name: "Viajes" }).locator(".folder-doc", { hasText: "Reglamento de viajes" }).waitFor();
+    assert(await noOverflow(page));
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/carpetas.png` });
+    await context.close();
+    console.log("OK carpetas y actividad");
+  }
+  {
+    // Papelera: retirar con deshacer, restaurar desde la papelera y eliminar definitivamente con confirmación.
+    const { context, page } = await signIn(1024, fixture.owner);
+    const name = "Reglamento de viajes";
+    const row = page.locator(".record", { hasText: name });
+    const retire = page.getByRole("button", { name: `Mover ${name} a la papelera` });
+    await retire.click();
+    const trashed = page.locator(".notice.trashed");
+    await trashed.getByText(/está en la papelera/).waitFor();
+    await row.waitFor({ state: "detached" });
+    assert(await noOverflow(page));
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/papelera-deshacer.png` });
+    await trashed.getByRole("button", { name: "Deshacer" }).click();
+    await page.locator(".notice").getByText(/volvió a la biblioteca/).waitFor();
+    await row.waitFor();
+
+    await retire.click();
+    await row.waitFor({ state: "detached" });
+    await page.getByRole("link", { name: "Papelera" }).first().click();
+    await page.waitForURL(WEB + "/papelera");
+    const item = page.locator(".trash-list .record", { hasText: name });
+    await item.getByText(/se borra en 29 días|se borra en 30 días/).waitFor();
+    assert(await noOverflow(page));
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/papelera.png` });
+    await page.getByRole("button", { name: `Restaurar ${name}` }).click();
+    await page.getByRole("status").getByText(/volvió a la biblioteca/).waitFor();
+    await item.waitFor({ state: "detached" });
+    await page.goto(WEB + "/");
+    await row.waitFor();
+
+    await retire.click();
+    await row.waitFor({ state: "detached" });
+    await page.goto(WEB + "/papelera");
+    const purge = page.getByRole("button", { name: `Eliminar definitivamente ${name}` });
+    await purge.click();
+    const dialog = page.getByRole("dialog", { name: "Eliminar definitivamente" });
+    await dialog.getByText(/no se puede deshacer/).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert(await purge.evaluate((el) => el === document.activeElement), "focus returns to the trigger");
+    await purge.click();
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/papelera-confirmar.png` });
+    await dialog.getByRole("button", { name: "Eliminar definitivamente" }).click();
+    await page.getByRole("status").getByText(/se eliminó definitivamente/).waitFor();
+    await page.getByText("La papelera está vacía.").waitFor();
+    await page.setViewportSize({ width: 390, height: 900 });
+    assert(await noOverflow(page), "trash at 390 px");
+    await context.close();
+    console.log("OK papelera: deshacer, restaurar y eliminar definitivamente");
   }
   {
     // H2.2: an image and a workbook through the library; their citations open the region and the range.

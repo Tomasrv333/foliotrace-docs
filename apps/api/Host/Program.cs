@@ -53,15 +53,23 @@ builder.Services.AddSingleton<IClock, SystemClock>();
 // same model in FOLIO_EMBED_URL/FOLIO_EMBED_MODEL); otherwise the deterministic lexical double.
 var embedUrl = config["Folio:Embedder:Url"];
 var embedModel = config["Folio:Embedder:Model"];
+var embedTimeout = TimeSpan.FromSeconds(config.GetValue("Folio:Embedder:TimeoutSeconds", 30));
+HttpEmbedder Remote(EmbeddingModel model, string url) =>
+    new(new HttpClient { BaseAddress = new Uri(url.TrimEnd('/') + "/"), Timeout = embedTimeout }, model);
+IEmbedder primaryEmbedder;
 if (!string.IsNullOrEmpty(embedUrl) && !string.IsNullOrEmpty(embedModel))
 {
     if (!EmbeddingModels.Known.TryGetValue(embedModel, out var model))
         throw new InvalidOperationException($"Unknown embedding model {embedModel}");
-    var http = new HttpClient { BaseAddress = new Uri(embedUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(config.GetValue("Folio:Embedder:TimeoutSeconds", 30)) };
-    builder.Services.AddSingleton<IEmbedder>(new HttpEmbedder(http, model));
+    primaryEmbedder = Remote(model, embedUrl);
     Parameters.Calibrate("retrieval.minSimilarity", System.Text.Json.Nodes.JsonValue.Create(model.MinSimilarity));
 }
-else builder.Services.AddSingleton<IEmbedder>(new LexicalHashEmbedder());
+else primaryEmbedder = new LexicalHashEmbedder();
+// R1: other models a space may be on, or may be reindexed to (Folio:Embedder:Others, model=url;...).
+var embedders = new EmbedderSet(primaryEmbedder,
+    EmbeddingModels.ParseOthers(config["Folio:Embedder:Others"]).Select(o => (IEmbedder)Remote(o.Model, o.Url)));
+builder.Services.AddSingleton(primaryEmbedder);
+builder.Services.AddSingleton(embedders);
 // H4: a generation model behind the same port (llama.cpp locally or a hosted OpenAI-compatible
 // endpoint). Without one the chat answers with the retrieved fragments (extractive).
 var generateUrl = config["Folio:Generator:Url"];
@@ -84,6 +92,9 @@ builder.Services.AddSingleton<IDocumentSource, DriveSource>();
 builder.Services.AddSingleton<IDocumentSource, LocalFolderSource>();
 builder.Services.AddSingleton<SourceAdapters>();
 builder.Services.AddSingleton<DriveOAuth>();
+// F3: background resealing of source credentials after a key rotation.
+builder.Services.AddSingleton<SourceKeyRotation>();
+builder.Services.AddHostedService<SourceKeyRotationService>();
 // H5: sign-in state cookies are protected with keys that must survive restarts (deploy mounts a volume).
 if (config["Folio:DataProtectionKeys"] is { Length: > 0 } keys)
     builder.Services.AddDataProtection().SetApplicationName("foliotrace").PersistKeysToFileSystem(new DirectoryInfo(keys));
@@ -106,7 +117,7 @@ if (oidcEnabled)
 }
 builder.Services.AddAuthorization();
 
-if (args is [("invite" or "service-client" or "retention" or "db-check") and var command, ..])
+if (args is [("invite" or "service-client" or "retention" or "db-check" or "sources-keys" or "sources-reseal") and var command, ..])
 {
     await Cli.Run(command, builder.Build().Services, args[1..]);
     return 0;

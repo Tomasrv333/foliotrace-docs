@@ -58,6 +58,8 @@ services:
       HOME: /tmp
       FOLIO_EMBED_URL: ${FOLIO_EMBED_URL:-}
       FOLIO_EMBED_MODEL: ${FOLIO_EMBED_MODEL:-}
+      # R1: another model a space can be reindexed to (model=url;...), see docs/runbook.md.
+      FOLIO_EMBED_MODELS: ${FOLIO_EMBED_OTHERS:-}
     volumes:
       - objects:/objects
     networks: [backend]
@@ -85,6 +87,9 @@ services:
       Folio__DbPassword: ${FOLIO_API_DB_PASSWORD}
       Folio__Formats: ${FOLIO_FORMATS:-}
       Folio__Sources__Key: ${FOLIO_SOURCES_KEY:?Set FOLIO_SOURCES_KEY}
+      # F3: keys being rotated out (comma separated); only open, never seal.
+      Folio__Sources__PreviousKeys: ${FOLIO_SOURCES_PREVIOUS_KEYS:-}
+      Folio__Sources__ResealIntervalMinutes: ${FOLIO_SOURCES_RESEAL_INTERVAL_MINUTES:-60}
       Folio__Sources__LocalRoots: ${FOLIO_LOCAL_ROOTS:-}
       Folio__Telemetry__MetricsToken: ${FOLIO_METRICS_TOKEN:-}
       Folio__Api__RequestsPerMinute: ${FOLIO_API_REQUESTS_PER_MINUTE:-120}
@@ -99,6 +104,7 @@ services:
       # Models (H3/H4). Empty: lexical search and extractive answers, no model needed.
       Folio__Embedder__Url: ${FOLIO_EMBED_URL:-}
       Folio__Embedder__Model: ${FOLIO_EMBED_MODEL:-}
+      Folio__Embedder__Others: ${FOLIO_EMBED_OTHERS:-}
       Folio__Generator__Url: ${FOLIO_GENERATOR_URL:-}
       Folio__Generator__Model: ${FOLIO_GENERATOR_MODEL:-}
       Folio__Generator__ApiKey: ${FOLIO_GENERATOR_API_KEY:-}
@@ -132,6 +138,21 @@ services:
     image: foliotrace-llama:${FOLIO_VERSION:-local}
     restart: unless-stopped
     command: ["-m", "/models/${FOLIO_EMBED_FILE:-granite-embedding-multilingual-278M-F16.gguf}", "--embedding", "--host", "0.0.0.0",
+              "--port", "8080", "-t", "${FOLIO_EMBED_THREADS:-4}", "-c", "2048", "-b", "2048", "-ub", "2048"]
+    volumes:
+      - ${FOLIO_MODELS_DIR:-../var/models}:/models:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 3s
+      retries: 40
+  # R1: a second embedding model while spaces are reindexed to it (docs/runbook.md).
+  embed-next:
+    profiles: [embed-next]
+    build: ../infra/embed
+    image: foliotrace-llama:${FOLIO_VERSION:-local}
+    restart: unless-stopped
+    command: ["-m", "/models/${FOLIO_EMBED_NEXT_FILE:-embeddinggemma-300M-Q8_0.gguf}", "--embedding", "--host", "0.0.0.0",
               "--port", "8080", "-t", "${FOLIO_EMBED_THREADS:-4}", "-c", "2048", "-b", "2048", "-ub", "2048"]
     volumes:
       - ${FOLIO_MODELS_DIR:-../var/models}:/models:ro

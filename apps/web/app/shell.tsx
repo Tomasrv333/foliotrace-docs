@@ -19,8 +19,10 @@ import {
   Users,
   ScrollText,
   Plug,
+  Layers,
   LogOut,
   Lock,
+  Trash2,
 } from "lucide-react";
 
 // [url, name, icon, permission, administration]
@@ -28,12 +30,14 @@ const routes = [
   ["/", "Biblioteca", Library, "documents.read", false],
   ["/carpetas", "Carpetas", Folder, "documents.read", false],
   ["/actividad", "Actividad", Activity, "documents.read", false],
+  ["/papelera", "Papelera", Trash2, "trash.read", false],
   ["/miembros", "Miembros", Users, "members.read", true],
   ["/fuentes", "Fuentes", Database, "sources.read", true],
   ["/catalogos", "Catálogos", Tags, "catalogs.read", true],
   ["/parametros", "Parámetros", SlidersHorizontal, "parameters.read", true],
   ["/auditoria", "Auditoría", ScrollText, "audit.read", true],
   ["/integraciones", "Integraciones", Plug, "integrations.manage", true],
+  ["/indice", "Índice", Layers, "index.manage", true],
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
 

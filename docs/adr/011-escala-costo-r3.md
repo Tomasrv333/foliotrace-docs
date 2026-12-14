@@ -1,4 +1,4 @@
-# ADR 010 · Escala y costo con el escenario de la spec (R3)
+# ADR 011 · Escala y costo con el escenario de la spec (R3)
 
 Estado: medido · 14 de diciembre de 2026. Alimenta D5 (destino, presupuesto y límites), que sigue abierta.
 

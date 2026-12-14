@@ -15,7 +15,7 @@ sealed record GeneratorSlot(IGenerator? Generator);
 /// that evidence is missing. Membership is re-checked while the answer runs: if access is lost
 /// the run stops, nothing else is written and the event is audited.
 /// </summary>
-sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOptions options, IClock clock, ILogger<ChatRunner> log)
+sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioOptions options, IClock clock, ILogger<ChatRunner> log)
 {
     static readonly TimeSpan RecheckEvery = TimeSpan.FromMilliseconds(300);
 
@@ -47,9 +47,11 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
             "WHERE a.id=@r", r => (Text: r.GetString(0), Scope: r.GetString(1), Attachments: r.GetString(2)), ("r", reply)));
         var scope = ChatScope.Parse(JsonNode.Parse(question.Scope)!.AsObject())!;
         var (revision, settings) = await db.Space(actor.Space, SpaceEndpoints.ActiveSettings);
+        // R1: the space's active index decides the model that embeds the question.
+        var model = await SpaceEndpoints.ActiveModel(db, embedders, actor.Space);
         var run = new JsonObject
         {
-            ["policyRevision"] = revision, ["prompt"] = Grounding.PromptVersion, ["embedder"] = embedder.Name,
+            ["policyRevision"] = revision, ["prompt"] = Grounding.PromptVersion, ["embedder"] = model,
             ["answerMode"] = settings["agent.answerMode"]!.GetValue<string>(),
         };
         try
@@ -167,7 +169,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
         "documents" => new
         {
             kind = "documents",
-            documents = await db.Space(actor.Space, tx => tx.Rows("SELECT id, title FROM document WHERE id = ANY(@d) ORDER BY title",
+            documents = await db.Space(actor.Space, tx => tx.Rows("SELECT id, title FROM document WHERE id = ANY(@d) AND deleted_at IS NULL ORDER BY title",
                 r => new { id = r.GetGuid(0), title = r.GetString(1) }, ("d", scope.Documents))),
             label = "Documentos elegidos",
         },
@@ -180,12 +182,18 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
     {
         var watch = Stopwatch.StartNew();
         var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
-        var floor = Parameters.Number(settings["retrieval.minSimilarity"]!);
+        var model = run["embedder"]!.GetValue<string>();
+        var floor = EmbedderSet.EffectiveFloor(Parameters.Number(settings["retrieval.minSimilarity"]!), model);
         run["retrieval"] = new JsonObject { ["topK"] = topK, ["minSimilarity"] = floor, ["method"] = "vector" };
         IReadOnlyList<Evidence> evidence;
         try
         {
-            evidence = await Retrieve(ctx.Actor, question, scope, topK, floor);
+            if (embedders.Get(model) is not { } embedder)
+            {
+                await Fail(ctx, run, "index_model_unavailable");
+                return;
+            }
+            evidence = await Retrieve(ctx.Actor, embedder, question, scope, topK, floor);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
@@ -329,7 +337,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
         await Emit(ctx, "navigation.suggested", new { type = "open_citation", citationId = ids[0] });
     }
 
-    async Task<IReadOnlyList<Evidence>> Retrieve(Actor actor, string question, ChatScope scope, int topK, double floor)
+    async Task<IReadOnlyList<Evidence>> Retrieve(Actor actor, IEmbedder embedder, string question, ChatScope scope, int topK, double floor)
     {
         if (LexicalHashEmbedder.Tokens(question).Count == 0) return [];
         var embedded = await embedder.EmbedQueryAsync(question);
@@ -339,7 +347,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
             "FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
             "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
             "LEFT JOIN source_item si ON si.space=d.space AND si.doc=d.id " +
-            "WHERE f.space=@s AND f.model=@m AND v.state='ready' " +
+            "WHERE f.space=@s AND f.model=@m AND v.state='ready' AND d.deleted_at IS NULL " +
             "AND (@src::text IS NULL OR (@src::text='library' AND si.doc IS NULL) OR si.connection::text=@src::text) " +
             "AND (cardinality(@docs::uuid[]) = 0 OR f.doc = ANY(@docs::uuid[])) " +
             "ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
@@ -517,7 +525,7 @@ sealed class ChatRunner(Db db, IEmbedder embedder, GeneratorSlot slot, FolioOpti
     /// <summary>The document an action is about: a quoted title, the only document in scope, or this message's attachment.</summary>
     async Task<(Guid Doc, Guid? Version, string Title)?> Target(Actor actor, string? quoted, ChatScope scope, List<Guid> attached)
     {
-        var docs = await db.Space(actor.Space, tx => tx.Rows("SELECT id, active_version, title FROM document",
+        var docs = await db.Space(actor.Space, tx => tx.Rows("SELECT id, active_version, title FROM document WHERE deleted_at IS NULL",
             r => (Doc: r.GetGuid(0), Version: r.GuidOrNull(1), Title: r.GetString(2))));
         if (quoted is { Length: > 0 })
         {

@@ -15,6 +15,10 @@ public static class Permission
     public const string DocumentsRead = "documents.read";
     public const string DocumentsWrite = "documents.write";
     public const string DocumentsMove = "documents.move";
+    // Papelera: retirar y restaurar documentos, ver la papelera y vaciarla (borrado definitivo).
+    public const string DocumentsDelete = "documents.delete";
+    public const string TrashRead = "trash.read";
+    public const string TrashPurge = "trash.purge";
     public const string SourcesRead = "sources.read";
     public const string SourcesImport = "sources.import";
     public const string SourcesManage = "sources.manage";
@@ -22,12 +26,14 @@ public static class Permission
     public const string AuditRead = "audit.read";
     // H5: service identities (M2M) for the external API.
     public const string IntegrationsManage = "integrations.manage";
+    // R1: prepare, activate or roll back the space's embedding index.
+    public const string IndexManage = "index.manage";
 
     public static readonly IReadOnlyList<string> All =
     [
         MembersRead, MembersInvite, MembersRemove, RolesAssign, CatalogsRead, CatalogsWrite,
-        ParametersRead, ParametersWrite, ParametersPublish, DocumentsRead, DocumentsWrite, DocumentsMove,
-        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage,
+        ParametersRead, ParametersWrite, ParametersPublish, DocumentsRead, DocumentsWrite, DocumentsMove, DocumentsDelete, TrashRead, TrashPurge,
+        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage, IndexManage,
     ];
 }
 
@@ -53,12 +59,14 @@ public static class Roles
             Permission.MembersRead, Permission.CatalogsRead, Permission.CatalogsWrite,
             Permission.ParametersRead, Permission.ParametersWrite, Permission.ParametersPublish,
             Permission.DocumentsRead, Permission.SourcesRead, Permission.SourcesManage, Permission.AuditRead,
+            Permission.IndexManage,
+            Permission.TrashRead,
         ],
         [Editor] =
         [
             Permission.CatalogsRead, Permission.DocumentsRead, Permission.DocumentsWrite,
             Permission.DocumentsMove, Permission.SourcesRead, Permission.SourcesImport,
-            Permission.AgentActionsConfirm,
+            Permission.AgentActionsConfirm, Permission.DocumentsDelete, Permission.TrashRead,
         ],
         [Reader] = [Permission.CatalogsRead, Permission.DocumentsRead, Permission.SourcesRead],
     };

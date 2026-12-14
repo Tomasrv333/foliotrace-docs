@@ -58,6 +58,9 @@ static partial class SpaceEndpoints
         MapLibrary(s);
         MapSources(s);
         MapChat(s);
+        MapIndex(s);
+        MapFolders(s);
+        MapActivity(s);
         ServiceEndpoints.MapClients(s, (route, permission) => route.Require(permission), http => http.Actor());
         s.MapGet("/audit", (HttpContext http, Db db, int? limit) => db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
             "SELECT e.id, e.at, e.actor, a.email, e.action, e.target, e.detail::text FROM audit_event e " +
@@ -156,8 +159,8 @@ static partial class SpaceEndpoints
     {
         s.MapGet("/catalogs", (HttpContext http, Db db) => db.Space(http.Actor().Space, async tx =>
         {
-            var rows = await tx.Rows("SELECT catalog, key, label, active, sort FROM catalog_entry ORDER BY catalog, sort, key",
-                r => (Catalog: r.GetString(0), Entry: new CatalogEntry(r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4))));
+            var rows = await tx.Rows("SELECT catalog, key, label, active, sort, parent FROM catalog_entry ORDER BY catalog, sort, key",
+                r => (Catalog: r.GetString(0), Entry: new CatalogEntry(r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4), r.StringOrNull(5))));
             return Results.Ok(Catalogs.Names.Select(c => new
             {
                 key = c.Key, name = c.Value, entries = rows.Where(r => r.Catalog == c.Key).Select(r => r.Entry),
@@ -168,15 +171,25 @@ static partial class SpaceEndpoints
         {
             var actor = http.Actor();
             if (!Catalogs.Exists(catalog)) return Task.FromResult(NotFound());
-            var entry = new CatalogEntry(key, body.Label?.Trim() ?? "", body.Active ?? true, body.Sort ?? 0);
+            var parent = string.IsNullOrEmpty(body.Parent) ? null : body.Parent;
+            var entry = new CatalogEntry(key, body.Label?.Trim() ?? "", body.Active ?? true, body.Sort ?? 0, parent);
             if (Catalogs.Validate(entry) is { } error) return Task.FromResult(Invalid("invalid_" + error));
+            if (parent is not null && catalog != "folders") return Task.FromResult(Invalid("invalid_parent"));
             return db.Space(actor.Space, async tx =>
             {
-                var before = await tx.Row("SELECT label, active, sort FROM catalog_entry WHERE catalog=@c AND key=@k FOR UPDATE",
-                    r => new { label = r.GetString(0), active = r.GetBoolean(1), sort = r.GetInt32(2) }, ("c", catalog), ("k", key));
-                await tx.Exec("INSERT INTO catalog_entry(space,catalog,key,label,active,sort) VALUES (@s,@c,@k,@l,@a,@o) " +
-                              "ON CONFLICT (space,catalog,key) DO UPDATE SET label=@l, active=@a, sort=@o, updated_at=now()",
-                    ("s", actor.Space), ("c", catalog), ("k", key), ("l", entry.Label), ("a", entry.Active), ("o", entry.Sort));
+                var before = await tx.Row("SELECT label, active, sort, parent FROM catalog_entry WHERE catalog=@c AND key=@k FOR UPDATE",
+                    r => new { label = r.GetString(0), active = r.GetBoolean(1), sort = r.GetInt32(2), parent = r.StringOrNull(3) }, ("c", catalog), ("k", key));
+                if (catalog == "folders")
+                {
+                    // U1: the tree is checked under a lock so two concurrent changes cannot form a cycle.
+                    await tx.Exec("SELECT pg_advisory_xact_lock(hashtext('folders:' || @s))", ("s", actor.Space.ToString()));
+                    var tree = await FolderTree(tx);
+                    tree[key] = null;
+                    if (Folders.CheckParent(key, parent, tree) is { } invalid) return Invalid(invalid);
+                }
+                await tx.Exec("INSERT INTO catalog_entry(space,catalog,key,label,active,sort,parent) VALUES (@s,@c,@k,@l,@a,@o,@p) " +
+                              "ON CONFLICT (space,catalog,key) DO UPDATE SET label=@l, active=@a, sort=@o, parent=@p, updated_at=now()",
+                    ("s", actor.Space), ("c", catalog), ("k", key), ("l", entry.Label), ("a", entry.Active), ("o", entry.Sort), ("p", parent));
                 await tx.Audit(actor.Space, actor.Account, before is null ? "catalog.created" : "catalog.updated", $"{catalog}:{key}",
                     new { before, after = entry });
                 return Results.Ok(entry);
@@ -304,13 +317,19 @@ static partial class SpaceEndpoints
     static void MapLibrary(RouteGroupBuilder s)
     {
         MapUploads(s);
+        MapTrash(s);
 
         // Rows show the active (ready) revision and the state of the latest one, so an import in
         // progress or failed is visible. Documents whose only version was rejected are hidden.
-        s.MapGet("/documents", (HttpContext http, Db db, string? source, string? tag) =>
+        // U1: `folder` filters by a folder key (with `deep=true`, its whole subtree) or `_none` for
+        // documents outside every folder.
+        s.MapGet("/documents", (HttpContext http, Db db, string? source, string? tag, string? folder, bool? deep) =>
         {
             if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Task.FromResult(Invalid("invalid_source"));
-            return db.Space(http.Actor().Space, async tx => Results.Ok(await tx.Rows(
+            return db.Space(http.Actor().Space, async tx =>
+            {
+            var folders = await FolderFilter(tx, folder, deep);
+            return Results.Ok(await tx.Rows(
             "SELECT d.id, d.title, d.active_version, av.label, av.created_at, " +
             "(SELECT count(*)::int FROM document_version x WHERE x.space=d.space AND x.doc=d.id AND x.state<>'rejected'), " +
             "lv.id, lv.label, lv.state, lv.created_at, lj.id, lj.state, lj.last_error, coalesce(av.format, lv.format), lv.format, " +
@@ -319,8 +338,9 @@ static partial class SpaceEndpoints
             "LEFT JOIN LATERAL (SELECT id, label, state, created_at, format FROM document_version x WHERE x.space=d.space AND x.doc=d.id " +
             "AND x.state<>'rejected' ORDER BY x.created_at DESC, x.id LIMIT 1) lv ON true " +
             "LEFT JOIN LATERAL (SELECT id, state, last_error FROM ingestion_job j WHERE j.space=d.space AND j.doc=d.id AND j.version=lv.id " +
-            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL " + OriginFilter +
-            "AND (@tag::text IS NULL OR EXISTS (SELECT 1 FROM document_tag t WHERE t.space=d.space AND t.doc=d.id AND t.tag=@tag::text)) ORDER BY d.title, d.id",
+            "ORDER BY j.created_at DESC LIMIT 1) lj ON true " + OriginJoin + " WHERE lv.id IS NOT NULL AND d.deleted_at IS NULL " + OriginFilter +
+            "AND (@tag::text IS NULL OR EXISTS (SELECT 1 FROM document_tag t WHERE t.space=d.space AND t.doc=d.id AND t.tag=@tag::text)) " +
+            "AND (NOT @unfiled OR d.folder IS NULL) AND (@folders::text[] IS NULL OR d.folder = ANY(@folders::text[])) ORDER BY d.title, d.id",
             r => new
             {
                 id = r.GetGuid(0), title = r.GetString(1), activeVersion = r.GuidOrNull(2), label = r.StringOrNull(3),
@@ -332,7 +352,8 @@ static partial class SpaceEndpoints
                     version = r.GetGuid(6), label = r.StringOrNull(7), state = r.GetString(8),
                     job = r.GuidOrNull(10), jobState = r.StringOrNull(11), error = r.StringOrNull(12), format = r.GetString(14),
                 },
-            }, ("src", source), ("tag", tag))));
+            }, ("src", source), ("tag", tag), ("unfiled", folder == Folders.Unfiled), ("folders", folders)));
+            });
         })
             .Require(Permission.DocumentsRead);
 
@@ -340,8 +361,8 @@ static partial class SpaceEndpoints
         // and the SQL names the space again. Three independent layers keep fragments in their space.
         // H3: exact vector search with the configured model (chosen in evals/h3/umbrales.json), at
         // most two fragments per page so one page cannot fill the evidence budget.
-        s.MapGet("/search", (HttpContext http, Db db, IEmbedder embedder, string? q, string? source) =>
-            Search(db, embedder, http.Actor().Space, q, source, http.RequestAborted)).Require(Permission.DocumentsRead);
+        s.MapGet("/search", (HttpContext http, Db db, EmbedderSet embedders, string? q, string? source) =>
+            Search(db, embedders, http.Actor().Space, q, source, http.RequestAborted)).Require(Permission.DocumentsRead);
 
         s.MapGet("/citations/{fragment:guid}", (HttpContext http, Db db, Guid fragment, Guid document, Guid version) =>
             db.Space(http.Actor().Space, async tx =>
@@ -351,7 +372,7 @@ static partial class SpaceEndpoints
                     "(SELECT (i.result->'provenance')::text FROM source_import i WHERE i.space=f.space AND i.doc=f.doc AND i.version=f.version " +
                     "ORDER BY i.created_at LIMIT 1) FROM fragment f " +
                     "JOIN document d ON d.space=f.space AND d.id=f.doc JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-                    OriginJoin + " WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f",
+                    OriginJoin + " WHERE f.space=@s AND f.doc=@d AND f.version=@v AND f.id=@f AND d.deleted_at IS NULL",
                     r => new
                     {
                         citation = Citation(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetInt32(4), r.GetString(5)),
@@ -374,7 +395,7 @@ static partial class SpaceEndpoints
             db.Space(http.Actor().Space, async tx =>
             {
                 var row = await tx.Row(
-                    "SELECT object_key, sha256, format, content_type, filename FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
+                    "SELECT object_key, sha256, format, content_type, filename FROM document_version WHERE space=@s AND doc=@d AND id=@v AND state='ready' " + NotInTrash,
                     r => (Key: r.GetString(0), Sha: r.GetString(1), Format: r.GetString(2), Type: r.StringOrNull(3), Name: r.StringOrNull(4)),
                     ("s", http.Actor().Space), ("d", document), ("v", version));
                 if (row.Key is null) return NotFound();
@@ -393,7 +414,7 @@ static partial class SpaceEndpoints
             {
                 var row = await tx.Row(
                     "SELECT object_key, sha256, format, view_key, view_sha256, coalesce(pages,0) FROM document_version " +
-                    "WHERE space=@s AND doc=@d AND id=@v AND state='ready'",
+                    "WHERE space=@s AND doc=@d AND id=@v AND state='ready' " + NotInTrash,
                     r => (Key: r.GetString(0), Sha: r.GetString(1), Format: r.GetString(2), View: r.StringOrNull(3),
                           ViewSha: r.StringOrNull(4), Pages: r.GetInt32(5)),
                     ("s", http.Actor().Space), ("d", document), ("v", version));
@@ -417,6 +438,9 @@ static partial class SpaceEndpoints
                 }
             })).Require(Permission.DocumentsRead);
     }
+
+    /// <summary>Files of a document in the trash are not served (the document is hidden, not gone).</summary>
+    const string NotInTrash = "AND NOT EXISTS (SELECT 1 FROM document t WHERE t.space=@s AND t.id=@d AND t.deleted_at IS NOT NULL)";
 
     // Origin of a document: the source item and connection it was imported from, or the own library.
     const string OriginColumns = "si.connection, sc.provider, sc.alias, sc.state, si.availability, si.link, si.last_imported_at, si.external_id";
@@ -455,10 +479,12 @@ static partial class SpaceEndpoints
     }
 
     /// <summary>Library search, shared by the web route and the external API (/api/v1/search).</summary>
-    internal static async Task<IResult> Search(Db db, IEmbedder embedder, Guid space, string? q, string? source, CancellationToken aborted)
+    internal static async Task<IResult> Search(Db db, EmbedderSet embedders, Guid space, string? q, string? source, CancellationToken aborted)
     {
         if (q is null || q.Trim().Length is 0 or > 500) return Invalid("invalid_query");
         if (source is not null && source != "library" && !Guid.TryParse(source, out _)) return Invalid("invalid_source");
+        var model = await ActiveModel(db, embedders, space);
+        if (embedders.Get(model) is not { } embedder) return Results.Json(new { error = "index_model_unavailable", model }, statusCode: 503);
         var tokens = LexicalHashEmbedder.Tokens(q);
         float[] embedded;
         try
@@ -473,13 +499,13 @@ static partial class SpaceEndpoints
         {
             var (revision, settings) = await ActiveSettings(tx);
             var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
-            var minSimilarity = Parameters.Number(settings["retrieval.minSimilarity"]!);
+            var minSimilarity = EmbedderSet.EffectiveFloor(Parameters.Number(settings["retrieval.minSimilarity"]!), model);
             var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
             var hits = tokens.Count == 0 ? [] : await tx.Rows(
                 "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
                 OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
                 "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " + OriginJoin +
-                " WHERE f.space=@s AND f.model=@m AND v.state='ready' " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
+                " WHERE f.space=@s AND f.model=@m AND v.state='ready' AND d.deleted_at IS NULL " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
                 r => new
                 {
                     page = (r.GetGuid(1), r.GetGuid(2), r.GetInt32(4)),
@@ -502,6 +528,14 @@ static partial class SpaceEndpoints
             });
         });
     }
+
+    /// <summary>
+    /// R1: the model a space answers with (index_state), or the instance default for a space
+    /// that has no index yet. Questions must be embedded with the same model as its fragments.
+    /// </summary>
+    internal static async Task<string> ActiveModel(Db db, EmbedderSet embedders, Guid space) =>
+        await db.Space(space, tx => tx.Row("SELECT model FROM index_state WHERE space=@s", r => r.GetString(0), ("s", space)))
+        ?? embedders.Default.Name;
 
     /// <summary>
     /// Citation contract (contracts/citation.json): space, document, version, fragment, page and
@@ -533,7 +567,7 @@ sealed record DocumentOrigin(string Kind, Guid? Connection, string? Provider, st
 
 record RoleRequest(string? Role);
 record InviteRequest(string? Email, string? Role, double? Days);
-record CatalogRequest(string? Label, bool? Active, int? Sort);
+record CatalogRequest(string? Label, bool? Active, int? Sort, string? Parent);
 record DraftRequest(int BasedOn, JsonObject? Settings);
 record PublishRequest(int Draft);
 record RollbackRequest(int To, int Current);
