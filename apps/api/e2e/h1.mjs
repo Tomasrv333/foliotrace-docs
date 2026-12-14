@@ -88,7 +88,7 @@ await check("invitación de un solo uso, ligada al destinatario y con rotación 
 const can = {
   owner: "*",
   admin: ["members.read", "catalogs.read", "catalogs.write", "parameters.read", "parameters.write", "parameters.publish", "documents.read", "audit.read",
-    "sources.read", "sources.manage", "trash.read", "index.manage", "operations.read"],
+    "sources.read", "sources.manage", "trash.read", "index.manage", "evals.read", "operations.read"],
   editor: ["catalogs.read", "documents.read", "documents.write", "documents.move", "sources.read", "sources.import", "agent.actions.confirm",
     "documents.delete", "trash.read"],
   reader: ["catalogs.read", "documents.read", "sources.read"],
@@ -160,6 +160,11 @@ const endpoints = [
   ["GET", "/trash", "trash.read"],
   ["POST", `/trash/${randomUUID()}/restore`, "documents.delete", undefined, "/trash/{document}/restore"],
   ["DELETE", `/trash/${randomUUID()}`, "trash.purge", undefined, "/trash/{document}"],
+  // R2 retrieval traces and feedback (unknown answers: allowed roles get 404)
+  ["GET", `/conversations/${randomUUID()}/messages/${randomUUID()}/trace`, "documents.read", undefined, "/conversations/{conversation}/messages/{message}/trace"],
+  ["PUT", `/conversations/${randomUUID()}/messages/${randomUUID()}/feedback`, "documents.read", { verdict: "correct" }, "/conversations/{conversation}/messages/{message}/feedback"],
+  ["DELETE", `/conversations/${randomUUID()}/messages/${randomUUID()}/feedback`, "documents.read", undefined, "/conversations/{conversation}/messages/{message}/feedback"],
+  ["GET", "/evals/cases", "evals.read"],
 ];
 
 await check(`RBAC por endpoint: ${endpoints.length} rutas × 5 perfiles`, async () => {

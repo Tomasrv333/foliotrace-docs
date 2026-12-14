@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowUpRight, Check, FileText, Library, Paperclip, Plus, ShieldAlert, X } from "lucide-react";
 import { api, ApiError, describe, putFile } from "./api";
 import Evidence, { type Resolved } from "./evidence";
+import AnswerReview from "./review";
 import { useSession } from "./session";
 import type { SourceList } from "./sources";
 
@@ -39,6 +40,8 @@ type Message = {
   attachments?: { filename: string }[];
   error?: string | null;
   insufficient?: boolean;
+  outcome?: string;
+  feedback?: string | null;
 };
 type Stored = {
   id: string;
@@ -52,6 +55,7 @@ type Stored = {
     attachments: { filename: string }[];
     citations: ChatCitation[];
     proposals: (Proposal & { id: string })[];
+    feedback?: string | null;
   }[];
 };
 type Scope = { kind: "space" } | { kind: "source"; source: string } | { kind: "documents"; documents: string[] };
@@ -117,6 +121,8 @@ export default function Assistant() {
             state: m.state,
             error: m.error,
             insufficient: m.run?.outcome === "insufficient",
+            outcome: m.run?.outcome,
+            feedback: m.feedback ?? null,
             attachments: m.attachments,
             citations: m.citations,
             actions: m.proposals.map((p) => ({
@@ -195,7 +201,7 @@ export default function Assistant() {
     on("action.executed", action("executed"));
     on("action.denied", action("denied"));
     on("message.completed", (d: { body: string; run: { outcome?: string } }) => {
-      update(reply, (m) => ({ ...m, body: d.body, state: "completed", insufficient: d.run.outcome === "insufficient" }));
+      update(reply, (m) => ({ ...m, body: d.body, state: "completed", insufficient: d.run.outcome === "insufficient", outcome: d.run.outcome }));
       source.close();
       streams.current.delete(reply);
     });
@@ -384,6 +390,9 @@ export default function Assistant() {
               {m.actions.map((a, i) => (
                 <ActionCard key={a.proposal ?? `${a.action}-${i}`} action={a} decide={(verb) => decide(m.id, a.proposal!, verb)} />
               ))}
+              {m.state === "completed" && conversation && (m.outcome === "answered" || m.outcome === "insufficient") && (
+                <AnswerReview spaceId={space.id} conversation={conversation} message={m.id} initial={m.feedback ?? null} />
+              )}
               {m.state === "failed" && (
                 <p role="alert" className="error">
                   {reasonText[m.error ?? ""] ?? "No se pudo completar la respuesta."}

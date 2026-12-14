@@ -58,6 +58,7 @@ static partial class SpaceEndpoints
         MapLibrary(s);
         MapSources(s);
         MapChat(s);
+        MapTraces(s);
         MapIndex(s);
         MapOperations(s);
         MapFolders(s);

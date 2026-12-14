@@ -23,6 +23,7 @@ import {
   LogOut,
   Lock,
   Trash2,
+  ClipboardCheck,
   Gauge,
 } from "lucide-react";
 
@@ -39,6 +40,7 @@ const routes = [
   ["/auditoria", "Auditoría", ScrollText, "audit.read", true],
   ["/integraciones", "Integraciones", Plug, "integrations.manage", true],
   ["/indice", "Índice", Layers, "index.manage", true],
+  ["/evaluacion", "Evaluación", ClipboardCheck, "evals.read", true],
   ["/operacion", "Operación", Gauge, "operations.read", true],
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
