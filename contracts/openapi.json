@@ -3697,6 +3697,85 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/operations": {
+   "get": {
+    "operationId": "getOperations",
+    "description": "O2. Operation metrics of the space: ingestion queue and finished jobs, searches (app and /api/v1), chat answers, latency percentiles and errors, with a series per hour (days=1) or per day. Aggregates only: no query text, prompts or document content. Instance-wide metrics are GET /metrics (Prometheus).",
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "enum": [
+        1,
+        7,
+        30
+       ]
+      },
+      "description": "Window, default 7"
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "IANA time zone of the series buckets, default UTC"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Operation report",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationReport"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_window | invalid_timezone",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "operations.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -4718,6 +4797,361 @@
       "type": "boolean",
       "default": false,
       "description": "Switch as soon as the index is complete"
+     }
+    }
+   },
+   "OperationReport": {
+    "type": "object",
+    "required": [
+     "window",
+     "ingestion",
+     "search",
+     "chat",
+     "errors",
+     "series"
+    ],
+    "properties": {
+     "window": {
+      "type": "object",
+      "properties": {
+       "days": {
+        "type": "integer"
+       },
+       "step": {
+        "enum": [
+         "hour",
+         "day"
+        ]
+       },
+       "timeZone": {
+        "type": "string"
+       },
+       "from": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "to": {
+        "type": "string",
+        "format": "date-time"
+       }
+      }
+     },
+     "ingestion": {
+      "type": "object",
+      "properties": {
+       "queue": {
+        "type": "object",
+        "properties": {
+         "pending": {
+          "type": "integer"
+         },
+         "processing": {
+          "type": "integer"
+         },
+         "oldestPendingSeconds": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        }
+       },
+       "finished": {
+        "type": "object",
+        "properties": {
+         "done": {
+          "type": "integer"
+         },
+         "error": {
+          "type": "integer"
+         },
+         "revoked": {
+          "type": "integer"
+         },
+         "retried": {
+          "type": "integer"
+         },
+         "p50Ms": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "p95Ms": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         }
+        },
+        "description": "Jobs finished in the window; latency from upload to ready"
+       },
+       "failures": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+         "type": "object",
+         "properties": {
+          "job": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "document": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            },
+            "title": {
+             "type": "string"
+            }
+           }
+          },
+          "state": {
+           "type": "string"
+          },
+          "error": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "at": {
+           "type": "string",
+           "format": "date-time"
+          }
+         }
+        }
+       }
+      }
+     },
+     "search": {
+      "type": "object",
+      "properties": {
+       "app": {
+        "type": "object",
+        "required": [
+         "count",
+         "outcomes",
+         "avgMs",
+         "p50Ms",
+         "p95Ms",
+         "histogram"
+        ],
+        "properties": {
+         "count": {
+          "type": "integer"
+         },
+         "outcomes": {
+          "type": "object",
+          "description": "results | empty | invalid | unavailable | error",
+          "additionalProperties": {
+           "type": "integer"
+          }
+         },
+         "avgMs": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "p50Ms": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "p95Ms": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "histogram": {
+          "type": "object",
+          "properties": {
+           "boundsMs": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            }
+           },
+           "counts": {
+            "type": "array",
+            "items": {
+             "type": "integer"
+            }
+           }
+          }
+         }
+        }
+       },
+       "api": {
+        "type": "object",
+        "required": [
+         "count",
+         "outcomes",
+         "avgMs",
+         "p50Ms",
+         "p95Ms",
+         "histogram"
+        ],
+        "properties": {
+         "count": {
+          "type": "integer"
+         },
+         "outcomes": {
+          "type": "object",
+          "description": "results | empty | invalid | unavailable | error",
+          "additionalProperties": {
+           "type": "integer"
+          }
+         },
+         "avgMs": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "p50Ms": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "p95Ms": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "Milliseconds"
+         },
+         "histogram": {
+          "type": "object",
+          "properties": {
+           "boundsMs": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            }
+           },
+           "counts": {
+            "type": "array",
+            "items": {
+             "type": "integer"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "chat": {
+      "type": "object",
+      "properties": {
+       "answers": {
+        "type": "integer"
+       },
+       "completed": {
+        "type": "integer"
+       },
+       "failed": {
+        "type": "integer"
+       },
+       "revoked": {
+        "type": "integer"
+       },
+       "inProgress": {
+        "type": "integer"
+       },
+       "p50Ms": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Milliseconds"
+       },
+       "p95Ms": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Milliseconds"
+       },
+       "firstTextP50Ms": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Milliseconds"
+       },
+       "firstTextP95Ms": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Milliseconds"
+       },
+       "outcomes": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "errors": {
+      "type": "object",
+      "properties": {
+       "ingestion": {
+        "type": "integer"
+       },
+       "search": {
+        "type": "integer"
+       },
+       "chat": {
+        "type": "integer"
+       }
+      }
+     },
+     "series": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "at": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "ingested": {
+         "type": "integer"
+        },
+        "ingestionErrors": {
+         "type": "integer"
+        },
+        "searches": {
+         "type": "integer"
+        },
+        "searchErrors": {
+         "type": "integer"
+        },
+        "answers": {
+         "type": "integer"
+        },
+        "answerErrors": {
+         "type": "integer"
+        }
+       }
+      }
      }
     }
    }
