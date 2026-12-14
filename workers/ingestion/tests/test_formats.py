@@ -55,6 +55,29 @@ class Pdf(Scratch):
         self.assertEqual(scanned["engine"]["ocrPages"], [1, 2])
         self.assertTrue(all(b["ocr"] and b["unit"] == "pt" for b in scanned["blocks"]))
 
+    def test_time_budget_grows_with_the_pages(self):
+        # R3: a long scan gets time per page; before, a fixed limit rejected scans over ~100 pages.
+        self.assertEqual(jobs.count_pages(FIXTURES / "escaneo.pdf"), 2)
+        self.assertEqual(jobs.count_pages(FIXTURES / "contrato.docx"), 0)
+        saved = dict(jobs.LIMITS)
+        try:
+            jobs.LIMITS.update(seconds=120, seconds_per_page=3, pages=500)
+            self.assertEqual(jobs.budget(0), 120)
+            self.assertEqual(jobs.budget(300), 1020)
+            self.assertEqual(jobs.budget(10_000), 1620, "pages over the maximum are refused, not budgeted")
+            # The parse of a 2-page scan runs with 2 pages of budget (count with the base limits).
+            jobs.LIMITS.update(seconds=7, seconds_per_page=11)
+            used, sandbox = [], jobs._sandbox
+            jobs._sandbox = lambda args, seconds: used.append((args[0], seconds)) or sandbox(args, seconds)
+            try:
+                self.assertEqual(jobs.parse(FIXTURES / "escaneo.pdf")["engine"]["ocrPages"], [1, 2])
+            finally:
+                jobs._sandbox = sandbox
+            self.assertEqual(used, [("--pages", 7), (str(FIXTURES / "escaneo.pdf"), 29)])
+        finally:
+            jobs.LIMITS.clear()
+            jobs.LIMITS.update(saved)
+
     def test_rotated_scan_uses_the_displayed_page_size(self):
         page2 = [b for b in jobs.parse(FIXTURES / "escaneo.pdf")["blocks"] if b["page"] == 2]
         self.assertTrue(page2)

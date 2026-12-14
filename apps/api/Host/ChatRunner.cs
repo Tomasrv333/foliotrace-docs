@@ -342,18 +342,20 @@ sealed class ChatRunner(Db db, EmbedderSet embedders, GeneratorSlot slot, FolioO
         if (LexicalHashEmbedder.Tokens(question).Count == 0) return [];
         var embedded = await embedder.EmbedQueryAsync(question);
         var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", CultureInfo.InvariantCulture))) + "]";
-        var hits = await db.Space(actor.Space, tx => tx.Rows(
-            "SELECT f.doc, f.version, f.id, f.page, f.body, d.title, 1 - (f.embedding <=> @q::vector) " +
-            "FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
-            "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " +
-            "LEFT JOIN source_item si ON si.space=d.space AND si.doc=d.id " +
-            "WHERE f.space=@s AND f.model=@m AND v.state='ready' AND d.deleted_at IS NULL " +
-            "AND (@src::text IS NULL OR (@src::text='library' AND si.doc IS NULL) OR si.connection::text=@src::text) " +
-            "AND (cardinality(@docs::uuid[]) = 0 OR f.doc = ANY(@docs::uuid[])) " +
-            "ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
-            r => (Doc: r.GetGuid(0), Version: r.GetGuid(1), Fragment: r.GetGuid(2), Page: r.GetInt32(3), Body: r.GetString(4),
-                Title: r.GetString(5), Similarity: r.GetDouble(6)),
-            ("q", vector), ("s", actor.Space), ("m", embedder.Name), ("src", scope.Source), ("docs", scope.Documents), ("k", topK * 3)));
+        // R3: served by the model's HNSW index (VectorQuery); a list of documents is searched exactly.
+        var scoped = scope.Documents.Length > 0;
+        var nearest = VectorQuery.Nearest(embedder.Name, embedded.Length, exact: scoped,
+            fragmentFilter: scoped ? "AND f.doc = ANY(@docs::uuid[])" : "", visibleFilter: VectorQuery.OriginFilter);
+        var hits = await db.Space(actor.Space, async tx =>
+        {
+            await tx.Exec(VectorQuery.Session);
+            return await tx.Rows(
+                "SELECT c.doc, c.version, c.id, c.page, c.body, d.title, 1 - c.distance FROM (" + nearest + ") c " +
+                "JOIN document d ON d.space=c.space AND d.id=c.doc ORDER BY c.distance, c.id",
+                r => (Doc: r.GetGuid(0), Version: r.GetGuid(1), Fragment: r.GetGuid(2), Page: r.GetInt32(3), Body: r.GetString(4),
+                    Title: r.GetString(5), Similarity: r.GetDouble(6)),
+                ("q", vector), ("s", actor.Space), ("src", scope.Source), ("docs", scope.Documents), ("k", topK * 3));
+        });
         return hits.Where(h => h.Similarity >= floor)
             .GroupBy(h => (h.Doc, h.Version, h.Page)).SelectMany(g => g.Take(2))
             .OrderByDescending(h => h.Similarity).Take(topK)

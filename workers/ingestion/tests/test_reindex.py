@@ -110,6 +110,9 @@ class Reindex(unittest.TestCase):
         self.assertEqual(self.index_state(), (V512, V1))
         dims = self.conn.execute("SELECT DISTINCT dims, vector_dims(embedding) FROM fragment WHERE space=%s", (self.space,)).fetchall()
         self.assertEqual(dims, [(512, 512)])
+        # R3: both models answer from their own partial HNSW index (infra/018.sql).
+        self.assertEqual(self.indexed(V1), 256)
+        self.assertEqual(self.indexed(V512), 512)
         # The previous index is kept, whole, for a rollback; nothing else remains prepared.
         kept = dict(self.conn.execute("SELECT model, count(*) FROM fragment_vector WHERE space=%s GROUP BY model", (self.space,)).fetchall())
         self.assertEqual(kept, {V1: total})
@@ -131,6 +134,32 @@ class Reindex(unittest.TestCase):
         self.assertEqual(self.run_state(run)[0], "replaced")
         self.assertEqual(self.models(), {V1: after})
         self.assertEqual(self.index_state(), (V1, V512))
+
+    def indexed(self, model):
+        """Dimensions of the model's HNSW index, checked in the catalog (expression and predicate)."""
+        row = self.conn.execute(
+            "SELECT i.dims, pg_get_indexdef(to_regclass(i.name)) FROM vector_index i WHERE i.model=%s", (model,)).fetchone()
+        self.assertIsNotNone(row, f"no index for {model}")
+        self.assertIn(f"USING hnsw (((embedding)::vector({row[0]})) vector_cosine_ops)", row[1])
+        self.assertIn(f"WHERE (model = '{model}'::text)", row[1])
+        return row[0]
+
+    def test_vector_index_is_per_model_and_idempotent(self):
+        model = f"folio-test-{uuid.uuid4().hex[:8]}"
+        try:
+            name = reindex.ensure_index(self.conn, model, 8)
+            self.assertTrue(name.startswith("fragment_hnsw_"))
+            self.assertEqual(reindex.ensure_index(self.conn, model, 8), name)
+            self.assertEqual(self.indexed(model), 8)
+            # Over the HNSW limit there is no index (exact search); a hostile name is refused.
+            self.assertIsNone(reindex.ensure_index(self.conn, model, 3072))
+            self.assertIsNone(reindex.ensure_index(self.conn, "x'; DROP TABLE fragment; --", 8))
+            self.assertEqual(self.conn.execute("SELECT count(*) FROM pg_class WHERE relname='fragment'").fetchone()[0], 1)
+        finally:
+            row = self.conn.execute("SELECT name FROM vector_index WHERE model=%s", (model,)).fetchone()
+            if row:
+                self.conn.execute(f'DROP INDEX IF EXISTS "{row[0]}"')
+                self.conn.execute("DELETE FROM vector_index WHERE model=%s", (model,))
 
     def test_a_switch_during_an_import_sends_it_back_to_retry(self):
         self.imported()

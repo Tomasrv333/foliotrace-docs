@@ -15,6 +15,9 @@ x-db-password: &db-password ${POSTGRES_PASSWORD:?Run deploy/install.sh or set PO
 services:
   db:
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    # R3: pgvector builds HNSW indexes in parallel in shared memory; Docker's default /dev/shm
+    # (64 MB) makes the build fail with "could not resize shared memory segment".
+    shm_size: 1gb
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: *db-password

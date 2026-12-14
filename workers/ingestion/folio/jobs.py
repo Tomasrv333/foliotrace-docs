@@ -26,6 +26,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +42,9 @@ REQUIRED = "documents.write"
 LIMITS = {
     "pages": int(os.environ.get("FOLIO_MAX_PAGES", "500")),
     "seconds": int(os.environ.get("FOLIO_PARSE_SECONDS", "120")),
+    # R3: OCR takes ~2.2 s per scanned page on 4 vCPU, so a fixed budget rejected scans over ~100
+    # pages. Each page (PDF page or image frame) adds this much CPU time to the budget.
+    "seconds_per_page": float(os.environ.get("FOLIO_PARSE_SECONDS_PER_PAGE", "3")),
     # LibreOffice maps far more address space than it uses; RLIMIT_AS counts the mappings.
     "memory_mb": int(os.environ.get("FOLIO_PARSE_MEMORY_MB", "4096")),
 }
@@ -114,23 +118,45 @@ def authorized(conn: psycopg.Connection, job: Job, lock: bool = False) -> bool:
     return held == len(needed)
 
 
-def parse(path: Path, outdir: Path | None = None) -> dict:
-    """Runs folio.sandbox in a child process with resource limits and a timeout.
+def budget(pages: int) -> int:
+    """CPU seconds a parse may use: the base limit plus a share per page, pages capped at the maximum
+    (a longer file is refused anyway). The wall-clock limit is twice this."""
+    return int(LIMITS["seconds"] + LIMITS["seconds_per_page"] * max(0, min(pages, LIMITS["pages"])))
 
-    Returns {"blocks", "pages", "view", "engine"}; derived views are written under outdir.
-    """
-    own = outdir is None
-    outdir = Path(tempfile.mkdtemp(prefix="folio-parse-")) if own else outdir
 
+def _sandbox(args: list[str], seconds: int):
     def limit():
         memory = LIMITS["memory_mb"] * 1024 * 1024
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
-        resource.setrlimit(resource.RLIMIT_CPU, (LIMITS["seconds"], LIMITS["seconds"]))
+        resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
+    return subprocess.run([sys.executable, "-m", "folio.sandbox", *args],
+                          cwd=Path(__file__).resolve().parent.parent, capture_output=True,
+                          timeout=seconds * 2, preexec_fn=limit, check=False,
+                          env={**os.environ, "FOLIO_PARSE_SECONDS": str(seconds)})
+
+
+def count_pages(path: Path) -> int:
+    """Pages of a PDF or frames of an image, counted inside the sandbox with the base limits."""
     try:
-        done = subprocess.run([sys.executable, "-m", "folio.sandbox", str(path), str(LIMITS["pages"]), str(outdir)],
-                              cwd=Path(__file__).resolve().parent.parent, capture_output=True,
-                              timeout=LIMITS["seconds"] * 2, preexec_fn=limit, check=False,
-                              env={**os.environ, "FOLIO_PARSE_SECONDS": str(LIMITS["seconds"])})
+        done = _sandbox(["--pages", str(path)], LIMITS["seconds"])
+    except subprocess.TimeoutExpired:
+        raise PermanentError("limits_exceeded")
+    if done.returncode != 0:
+        raise PermanentError("limits_exceeded")
+    return int(json.loads(done.stdout)["pages"])
+
+
+def parse(path: Path, outdir: Path | None = None) -> dict:
+    """Runs folio.sandbox in a child process with resource limits and a timeout that grows with
+    the pages of the file (budget).
+
+    Returns {"blocks", "pages", "view", "engine"}; derived views are written under outdir.
+    """
+    seconds = budget(count_pages(path))
+    own = outdir is None
+    outdir = Path(tempfile.mkdtemp(prefix="folio-parse-")) if own else outdir
+    try:
+        done = _sandbox([str(path), str(LIMITS["pages"]), str(outdir)], seconds)
     except subprocess.TimeoutExpired:
         raise PermanentError("limits_exceeded")
     finally:
@@ -291,6 +317,35 @@ def fail(conn, job: Job, worker: str, code: str, permanent: bool) -> str:
     return "error" if final else "retry"
 
 
+class Heartbeat:
+    """R3: renews the job's lease while it parses and embeds. A 300-page scan takes longer than
+    one lease, and without renewal another worker would take the job over and both would work it.
+    The lease is renewed every third of its length while the worker still holds it."""
+
+    def __init__(self, conn, job: Job, worker: str, lease: int | None = None):
+        self.conn, self.job, self.worker, self.lease = conn, job, worker, lease or LEASE_SECONDS
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        while not self.stopped.wait(self.lease / 3):
+            try:
+                self.conn.execute(
+                    "UPDATE ingestion_job SET lease_until=now()+make_interval(secs=>%s), updated_at=now() "
+                    "WHERE space=%s AND id=%s AND state='processing' AND leased_by=%s",
+                    (self.lease, self.job.space, self.job.id, self.worker))
+            except Exception as e:  # the publication re-checks ownership anyway
+                log.warning("job %s: lease renewal failed: %s", self.job.id, type(e).__name__)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stopped.set()
+        self.thread.join()
+
+
 def process(conn, objects: Objects, embedder, job: Job, worker: str, hook=None) -> str:
     """Runs one claimed job to an outcome: done, revoked, retry, error or lost (lease taken over).
 
@@ -309,10 +364,13 @@ def process(conn, objects: Objects, embedder, job: Job, worker: str, hook=None) 
             raise PermanentError("hash_mismatch")
         workdir = Path(tempfile.mkdtemp(prefix="folio-job-"))
         try:
-            result = parse(path, workdir)
-            vectors = embed_many(embedder, [b["text"] for b in result["blocks"]])
+            with Heartbeat(conn, job, worker):
+                result = parse(path, workdir)
+                vectors = embed_many(embedder, [b["text"] for b in result["blocks"]])
             if hook:
                 hook("parsed", job)
+            # R3: the first version of a model creates its HNSW index (quick while it has no rows).
+            reindex.ensure_index(conn, embedder.name, embedder.dims)
             return publish(conn, objects, embedder, job, worker, result, vectors, workdir)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)

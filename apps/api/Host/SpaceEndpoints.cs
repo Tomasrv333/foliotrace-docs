@@ -501,11 +501,14 @@ static partial class SpaceEndpoints
             var topK = (int)Parameters.Number(settings["retrieval.topK"]!);
             var minSimilarity = EmbedderSet.EffectiveFloor(Parameters.Number(settings["retrieval.minSimilarity"]!), model);
             var vector = "[" + string.Join(",", embedded.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))) + "]";
+            if (tokens.Count > 0) await tx.Exec(VectorQuery.Session);
+            // R3: served by the model's HNSW index (VectorQuery, infra/018.sql).
             var hits = tokens.Count == 0 ? [] : await tx.Rows(
-                "SELECT f.space, f.doc, f.version, f.id, f.page, f.location::text, f.body, d.title, v.label, 1 - (f.embedding <=> @q::vector), " +
-                OriginColumns + " FROM fragment f JOIN document d ON d.space=f.space AND d.id=f.doc AND d.active_version=f.version " +
-                "JOIN document_version v ON v.space=f.space AND v.doc=f.doc AND v.id=f.version " + OriginJoin +
-                " WHERE f.space=@s AND f.model=@m AND v.state='ready' AND d.deleted_at IS NULL " + OriginFilter + " ORDER BY f.embedding <=> @q::vector, f.id LIMIT @k",
+                "SELECT c.space, c.doc, c.version, c.id, c.page, c.location, c.body, d.title, v.label, 1 - c.distance, " +
+                OriginColumns + " FROM (" + VectorQuery.Nearest(embedder.Name, embedded.Length, visibleFilter: VectorQuery.OriginFilter) + ") c " +
+                "JOIN document d ON d.space=c.space AND d.id=c.doc " +
+                "JOIN document_version v ON v.space=c.space AND v.doc=c.doc AND v.id=c.version " + OriginJoin +
+                " ORDER BY c.distance, c.id",
                 r => new
                 {
                     page = (r.GetGuid(1), r.GetGuid(2), r.GetInt32(4)),
@@ -516,7 +519,7 @@ static partial class SpaceEndpoints
                         origin = Origin(r, 10),
                     },
                 },
-                ("q", vector), ("s", space), ("m", embedder.Name), ("k", topK * 3), ("src", source));
+                ("q", vector), ("s", space), ("k", topK * 3), ("src", source));
             var results = hits.Where(h => h.hit.similarity >= minSimilarity)
                 .GroupBy(h => h.page).SelectMany(g => g.Take(2)).Select(h => h.hit)
                 .OrderByDescending(h => h.similarity).Take(topK).ToList();

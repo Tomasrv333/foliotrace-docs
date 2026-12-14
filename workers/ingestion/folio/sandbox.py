@@ -1,6 +1,10 @@
 """Isolated parsing. Runs in a child process with CPU, memory and page limits.
 
     python -m folio.sandbox <path> <max_pages> <outdir>
+    python -m folio.sandbox --pages <path>
+
+--pages only counts the pages of a PDF or the frames of an image (0 for other formats), so the
+parent can give long scans a time budget that grows with their pages before parsing them.
 
 The format comes from the object key's extension (the API derives it from the accepted
 extension and checks the file signature). Prints {"blocks", "pages", "view", "engine"} as JSON on
@@ -33,9 +37,39 @@ def extract(path: Path, max_pages: int, outdir: Path) -> dict:
     return xlsx(path, max_pages)
 
 
+def pages(path: Path) -> int:
+    """Pages a parse will go through one by one (OCR may run on each). 0 if the format has none."""
+    from . import formats
+
+    fmt = formats.of_key(path.name)
+    if fmt == "pdf":
+        import pypdfium2 as pdfium
+        try:
+            document = pdfium.PdfDocument(str(path))
+        except Exception:
+            return 0  # the parse refuses it with its own code
+        try:
+            return len(document)
+        finally:
+            document.close()
+    if fmt == "image":
+        from PIL import Image
+        from .formats import LIMITS
+        Image.MAX_IMAGE_PIXELS = LIMITS["image_pixels"]
+        try:
+            with Image.open(path) as image:
+                return int(getattr(image, "n_frames", 1))
+        except Exception:
+            return 0
+    return 0
+
+
 def main(argv) -> int:
     from .formats import Refused
 
+    if argv and argv[0] == "--pages":
+        json.dump({"pages": pages(Path(argv[1]))}, sys.stdout)
+        return 0
     path, max_pages = Path(argv[0]), int(argv[1])
     outdir = Path(argv[2]) if len(argv) > 2 else Path(os.environ.get("TMPDIR", "/tmp"))
     try:
