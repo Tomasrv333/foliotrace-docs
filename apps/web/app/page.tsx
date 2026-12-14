@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import, Trash2, Undo2 } from "lucide-react";
+import Link from "next/link";
+import { Search, File, X, ArrowUpRight, Upload, RotateCw, RefreshCw, Import, Trash2, Undo2, GitCompareArrows } from "lucide-react";
 import { api, describe, jobError, putFile } from "./api";
 import ImportDialog from "./import";
 import Evidence, { place, type Citation, type Format, type Resolved } from "./evidence";
@@ -243,6 +244,9 @@ export default function Library() {
     }
   }
 
+  // Columnas de acciones por fila: nueva revisión o reimportar, papelera y, si alguna fila tiene
+  // dos o más revisiones, comparar (U2).
+  const slots = 1 + (canTrash ? 1 : 0) + (docs?.some((d) => d.versions > 1) ? 1 : 0);
   const file = (doc: string, version: string, page?: number) =>
     `/api/app/spaces/${space.id}/documents/${doc}/versions/${version}/file${page ? `#page=${page}` : ""}`;
 
@@ -369,13 +373,13 @@ export default function Library() {
           )}
         </div>
       )}
-      <div className="grid labels" data-actions={canTrash ? 2 : 1}>
+      <div className="grid labels" data-actions={slots}>
         <span>Documento</span>
         <span>Fuente</span>
         <span>Revisión activa</span>
       </div>
       {docs?.map((doc) => (
-        <div className="record" key={doc.id} data-actions={canTrash ? 2 : 1}>
+        <div className="record" key={doc.id} data-actions={slots}>
           <a
             className="grid file"
             href={doc.activeVersion ? file(doc.id, doc.activeVersion) : undefined}
@@ -450,6 +454,17 @@ export default function Library() {
                 <Upload />
               </button>
             ))}
+          {doc.versions > 1 && (
+            <Link
+              className="row-action compare"
+              style={{ right: canTrash ? 76 : 0 }}
+              href={`/comparar?documento=${doc.id}`}
+              aria-label={`Comparar revisiones de ${doc.title}`}
+              title="Comparar revisiones"
+            >
+              <GitCompareArrows />
+            </Link>
+          )}
           {canTrash && (
             <button
               className="row-action trash"
