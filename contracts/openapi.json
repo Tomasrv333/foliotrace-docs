@@ -1154,6 +1154,90 @@
     ]
    }
   },
+  "/api/app/spaces/{space}/documents/{document}/compare": {
+   "get": {
+    "operationId": "compareVersions",
+    "responses": {
+     "200": {
+      "description": "Changes with context and regions in each version",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VersionComparison"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "A version is not ready (version_not_ready)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "versions_required or same_version",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "description": "U2: word-level text differences between two ready versions of the document, computed from their stored fragments. Each change carries the citable regions in each version (exact=false when that side only marks the position).",
+    "parameters": [
+     {
+      "name": "from",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ]
+   }
+  },
   "/api/app/spaces/{space}/uploads": {
    "post": {
     "operationId": "createUpload",
@@ -3776,6 +3860,231 @@
      }
     ]
    }
+  },
+  "/api/app/spaces/{space}/conversations/{conversation}/messages/{message}/trace": {
+   "get": {
+    "operationId": "answerTrace",
+    "responses": {
+     "200": {
+      "description": "EvalCase: question, settings (embedder, retrieval topK/minSimilarity, prompt, generator, policyRevision), citations, retrieved candidates in rank order with similarity, evidence number n, reason (offered, below_floor, page_cap, over_top_k), cited and fragment text, hidden (candidates of trashed documents, counted only) and feedback",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EvalCase"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "description": "R2. Only the member who owns the conversation reads the trace of its answers (404 otherwise)."
+   }
+  },
+  "/api/app/spaces/{space}/conversations/{conversation}/messages/{message}/feedback": {
+   "put": {
+    "operationId": "markAnswer",
+    "responses": {
+     "200": {
+      "description": "The answer as an evaluation case with kind (respondida, sin_evidencia, respuesta_incorrecta, abstencion_indebida) and expectation",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EvalCase"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "not_evaluable: only completed answers to questions (answered or insufficient) can be marked",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_verdict or invalid_feedback (note over 1000 or expected over 2000 characters)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FeedbackRequest"
+       }
+      }
+     }
+    },
+    "description": "R2. Marks the answer correct or incorrect (again to change it). Only the conversation owner. Marking shares the question, answer and trace with evals.read as an evaluation case. Audited as chat.feedback without content."
+   },
+   "delete": {
+    "operationId": "unmarkAnswer",
+    "responses": {
+     "204": {
+      "description": "Feedback removed; the answer is no longer an evaluation case"
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "documents.read",
+    "security": [
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/api/app/spaces/{space}/evals/cases": {
+   "get": {
+    "operationId": "listEvalCases",
+    "responses": {
+     "200": {
+      "description": "format=json (default): total, kinds and cases (without fragment text). format=jsonl: one EvalCase per line with fragment text, as a download; audited as evals.exported"
+     },
+     "422": {
+      "description": "invalid_verdict or invalid_format",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Member without permission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not a member, or resource not in this space",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-permission": "evals.read",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "verdict",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "correct",
+        "incorrect"
+       ]
+      }
+     },
+     {
+      "name": "format",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "json",
+        "jsonl"
+       ]
+      }
+     }
+    ],
+    "description": "R2. Every marked answer of the space (latest 1000), newest first. Candidates and citations of trashed documents are left out."
+   }
   }
  },
  "components": {
@@ -5152,6 +5461,334 @@
         }
        }
       }
+     }
+    }
+   },
+   "VersionComparison": {
+    "type": "object",
+    "required": [
+     "document",
+     "from",
+     "to",
+     "identical",
+     "stats",
+     "truncated",
+     "coarse",
+     "hunks"
+    ],
+    "properties": {
+     "document": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "title": {
+      "type": "string"
+     },
+     "from": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "format": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "words": {
+        "type": "integer"
+       }
+      }
+     },
+     "to": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "format": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "words": {
+        "type": "integer"
+       }
+      }
+     },
+     "identical": {
+      "type": "boolean"
+     },
+     "stats": {
+      "type": "object",
+      "properties": {
+       "removed": {
+        "type": "integer"
+       },
+       "added": {
+        "type": "integer"
+       },
+       "changes": {
+        "type": "integer"
+       }
+      }
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "More than 400 changes; only the first ones are listed"
+     },
+     "coarse": {
+      "type": "boolean",
+      "description": "Some stretch was too large to compare word by word and is shown as a full replacement"
+     },
+     "hunks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "n": {
+         "type": "integer"
+        },
+        "kind": {
+         "enum": [
+          "changed",
+          "added",
+          "removed"
+         ]
+        },
+        "removed": {
+         "type": "integer"
+        },
+        "added": {
+         "type": "integer"
+        },
+        "segments": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "op": {
+            "enum": [
+             "equal",
+             "delete",
+             "insert"
+            ]
+           },
+           "text": {
+            "type": "string"
+           }
+          }
+         }
+        },
+        "from": {
+         "type": "object",
+         "required": [
+          "exact",
+          "regions"
+         ],
+         "properties": {
+          "exact": {
+           "type": "boolean",
+           "description": "false: no words on this side, the region marks where the change sits"
+          },
+          "regions": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Citation"
+           }
+          }
+         }
+        },
+        "to": {
+         "type": "object",
+         "required": [
+          "exact",
+          "regions"
+         ],
+         "properties": {
+          "exact": {
+           "type": "boolean",
+           "description": "false: no words on this side, the region marks where the change sits"
+          },
+          "regions": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Citation"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "FeedbackRequest": {
+    "type": "object",
+    "required": [
+     "verdict"
+    ],
+    "properties": {
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "correct",
+       "incorrect"
+      ]
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 1000
+     },
+     "expected": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "What the answer should have said, in the person's words"
+     }
+    }
+   },
+   "EvalCase": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "foliotrace-eval-case-v1"
+      ]
+     },
+     "kind": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "respondida",
+       "sin_evidencia",
+       "respuesta_incorrecta",
+       "abstencion_indebida",
+       null
+      ]
+     },
+     "expectation": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "answer_citing_same_documents",
+       "abstain",
+       "answer",
+       "different_answer",
+       null
+      ]
+     },
+     "question": {
+      "type": "string"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/ChatScope"
+     },
+     "state": {
+      "type": "string"
+     },
+     "outcome": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "answer": {
+      "type": "string"
+     },
+     "settings": {
+      "type": "object"
+     },
+     "timings": {
+      "type": "object"
+     },
+     "citations": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "retrieved": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "rank": {
+         "type": "integer"
+        },
+        "document": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        },
+        "fragment": {
+         "type": "string"
+        },
+        "page": {
+         "type": "integer"
+        },
+        "similarity": {
+         "type": "number"
+        },
+        "n": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "reason": {
+         "type": "string",
+         "enum": [
+          "offered",
+          "below_floor",
+          "page_cap",
+          "over_top_k"
+         ]
+        },
+        "cited": {
+         "type": "boolean"
+        },
+        "text": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "hidden": {
+      "type": "integer"
+     },
+     "feedback": {
+      "type": [
+       "object",
+       "null"
+      ]
      }
     }
    }

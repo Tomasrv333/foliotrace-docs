@@ -224,6 +224,17 @@ node apps/api/e2e/r1.mjs   # preparar, activar, importar con el modelo nuevo, vo
 
 Ver docs/adr/012-reindexacion-r1.md y la sección de cambio de modelo de docs/runbook.md.
 
+## Trazas y retroalimentación del chat (R2)
+
+Debajo de cada respuesta del asistente, quien preguntó puede abrir **Recuperación**: los fragmentos que miró la búsqueda en orden, con su similitud frente al piso, cuáles recibió el modelo (con su número de evidencia), cuáles quedaron fuera y por qué (bajo el piso, límite de dos por página o fuera del top K) y cuáles se citaron. También puede marcar la respuesta como **correcta** o **incorrecta**, con lo que debía responder y una nota. Una respuesta marcada es un caso de evaluación: quien preguntó lo descarga como JSON, y propietarios y administradores (`evals.read`) ven todos los casos del espacio en Administración > Evaluación y los descargan como JSON Lines. Las conversaciones siguen siendo privadas: nadie más lee la traza, y solo se comparte lo que la persona marca. Los fragmentos de documentos en la papelera no aparecen en trazas ni casos. Migración infra/013.sql.
+
+~~~sh
+node apps/api/e2e/r2.mjs   # traza, privacidad, valoración, exportación, repetición de casos y papelera
+node evals/r2/replay.mjs --cases casos.jsonl --space <id> --email <miembro> [--strict]   # repetir casos tras un cambio
+~~~
+
+Ver docs/adr/013-trazas-retroalimentacion-r2.md.
+
 ## Carpetas y actividad (U1)
 
 Carpetas muestra el árbol del espacio con el número de documentos de cada carpeta y sus subcarpetas, «Sin carpeta» y «Todos los documentos». Propietarios y editores (`documents.move`) seleccionan documentos y los mueven a otra carpeta activa o fuera de toda carpeta; propietarios y administradores (`catalogs.write`) crean carpetas y subcarpetas allí mismo, hasta 6 niveles, o en Catálogos eligiendo la carpeta superior. Mover no cambia versiones ni citas y queda en Auditoría. Actividad lista las importaciones del espacio (cargas y fuentes) con su estado, intentos, el error legible y, para quien puede subir, el botón de reintento. API: `GET /folders`, `POST /documents/move`, `GET /jobs` y `GET /documents?folder=<clave>&deep=true` o `folder=_none`.

@@ -23,6 +23,7 @@ import {
   LogOut,
   Lock,
   Trash2,
+  ClipboardCheck,
   Gauge,
 } from "lucide-react";
 
@@ -39,6 +40,7 @@ const routes = [
   ["/auditoria", "Auditoría", ScrollText, "audit.read", true],
   ["/integraciones", "Integraciones", Plug, "integrations.manage", true],
   ["/indice", "Índice", Layers, "index.manage", true],
+  ["/evaluacion", "Evaluación", ClipboardCheck, "evals.read", true],
   ["/operacion", "Operación", Gauge, "operations.read", true],
 ] as const;
 const publicRoutes = ["/ingresar", "/invitacion"];
@@ -198,7 +200,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
       <main inert={!!panel}>
         <div className="bar crumb">
           <Building2 />
-          {space.name} <ChevronRight /> <b>{current?.[1]}</b>
+          {space.name} <ChevronRight /> <b>{current?.[1] ?? (path === "/comparar" ? "Comparar revisiones" : "")}</b>
         </div>
         <div className="content" key={space.id}>
           {!current || can(current[3]) ? (

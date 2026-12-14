@@ -36,7 +36,7 @@ try {
   for (const width of [390, 1024, 1440]) {
     const { context, page } = await signIn(width, fixture.owner);
     const button = (name) => page.getByRole("button", { name, exact: true });
-    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones", "papelera", "indice", "operacion"]) {
+    for (const route of ["", "carpetas", "actividad", "miembros", "fuentes", "catalogos", "parametros", "auditoria", "integraciones", "papelera", "indice", "evaluacion", "operacion"]) {
       const response = await page.goto(`${WEB}/${route}`);
       assert.equal(response.status(), 200);
       await page.locator(".content h1").waitFor();
@@ -89,6 +89,19 @@ try {
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         assert(await source.evaluate((el) => el === document.activeElement), "focus returns to the chat citation");
         assert(await noOverflow(page), `overflow chat ${width}`);
+        // R2: the retrieval behind the answer and a verdict that becomes an evaluation case.
+        const answer = chat.locator("article.answer").last();
+        await answer.getByRole("button", { name: "Recuperación" }).click();
+        const trace = answer.getByRole("region", { name: "Recuperación de la respuesta" });
+        await trace.getByText("Citado").first().waitFor();
+        // Settings the answer ran with: candidates, embedding model, floor and top K.
+        const settings = await trace.locator(".note").first().innerText();
+        assert.match(settings, /^\d+ candidatos · .+ · piso \d+,\d{3} · top K \d+/, settings);
+        await answer.getByRole("button", { name: "Correcta", exact: true }).click();
+        await answer.getByText(/Marcada como correcta/).waitFor();
+        assert.equal(await answer.getByRole("button", { name: "Correcta", exact: true }).getAttribute("aria-pressed"), "true");
+        assert(await noOverflow(page), `overflow trace ${width}`);
+        if (process.env.FOLIO_SHOTS) await chat.screenshot({ path: `${process.env.FOLIO_SHOTS}/traza-${width}.png` });
         if (width === 1440) {
           // An action that needs confirmation, on the document chosen as scope.
           const put = await page.request.put(`${WEB}/api/app/spaces/${fixture.norte}/catalogs/tags/gastos`, {
@@ -114,6 +127,14 @@ try {
         }
         if (width < 950) await button("Cerrar").click();
       }
+      if (route === "evaluacion") {
+        // R2: the verdicts given in the chat above, as evaluation cases with their trace.
+        const item = page.getByRole("button", { name: /¿Qué plazo tengo para registrar gastos\?.*Respondida bien/ }).first();
+        await item.click();
+        await page.getByRole("region", { name: "Recuperación de la respuesta" }).getByText("Citado").first().waitFor();
+        assert.match(await page.getByRole("link", { name: /Descargar casos/ }).getAttribute("href"), /evals\/cases\?format=jsonl/);
+        if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/evaluacion-${width}.png`, fullPage: true });
+      }
       if (route === "miembros") assert(await page.getByRole("button", { name: "Invitar" }).isVisible());
       if (route === "parametros") assert(await page.getByRole("spinbutton", { name: "Fragmentos recuperados" }).isEnabled());
       if (width < 950) {
@@ -138,8 +159,33 @@ try {
     assert.equal(await page.getByRole("button", { name: "Subir archivo" }).count(), 0, "reader cannot upload");
     assert.equal(await page.getByRole("button", { name: /nueva revisión/ }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /a la papelera/ }).count(), 0, "reader cannot retire");
-    for (const hidden of ["Miembros", "Parámetros", "Auditoría", "Papelera", "Índice"])
+    for (const hidden of ["Miembros", "Parámetros", "Auditoría", "Papelera", "Índice", "Evaluación"])
       assert.equal(await nav.getByRole("link", { name: hidden }).count(), 0, hidden);
+    // U2: a reader compares the two revisions and jumps to the changed region in each one.
+    await page.getByRole("link", { name: "Comparar revisiones de Política de gastos" }).click();
+    await page.waitForURL(/\/comparar\?documento=/);
+    const changes = page.getByRole("region", { name: /Cambios de v1 a v2/ });
+    await changes.locator(".hunk").first().waitFor();
+    await changes.getByRole("status").getByText(/cambios? de v1 a v2/).waitFor();
+    const plazo = changes.locator(".hunk", { has: page.locator("ins", { hasText: "15" }) });
+    assert.equal(await plazo.locator("del").first().innerText(), "10");
+    await plazo.getByRole("button", { name: /^Ver en v2 · p\. 1/ }).click();
+    const region = page.getByRole("dialog");
+    await region.getByText(/15 días/).waitFor();
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/comparar-region.png` });
+    await page.keyboard.press("Escape");
+    await region.waitFor({ state: "hidden" });
+    assert(await plazo.getByRole("button", { name: /^Ver en v2/ }).evaluate((b) => b === document.activeElement), "focus returns to the jump");
+    await page.getByRole("button", { name: "Intercambiar revisiones" }).click();
+    await page.getByRole("region", { name: /Cambios de v2 a v1/ }).locator("del", { hasText: "15" }).first().waitFor();
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/comparar-1440.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.getByRole("region", { name: /Cambios de v2 a v1/ }).locator(".hunk").first().waitFor();
+    assert(await noOverflow(page), "compare at 390 px");
+    if (process.env.FOLIO_SHOTS) await page.screenshot({ path: `${process.env.FOLIO_SHOTS}/comparar-390.png`, fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(WEB + "/");
+    await page.locator(".record").first().waitFor();
     await page.goto(WEB + "/parametros");
     await page.getByRole("status").getByText(/no incluye esta sección/).waitFor();
     await page.goto(WEB + "/catalogos");
@@ -211,7 +257,8 @@ try {
     await page.getByRole("button", { name: "Mover", exact: true }).click();
     await notice.getByText(/Se movió 1 documento a «Viajes»/).waitFor();
     const node = page.locator(".folder-node", { hasText: "Viajes" });
-    assert.equal(await node.locator("small").innerText(), "1");
+    // The tree refreshes after the move notice: wait for the new count instead of reading it once.
+    await node.locator("small").getByText("1", { exact: true }).waitFor();
     await node.click();
     await page.getByRole("region", { name: "Viajes" }).locator(".folder-doc", { hasText: "Reglamento de viajes" }).waitFor();
     assert(await noOverflow(page));
