@@ -28,12 +28,14 @@ public static class Permission
     public const string IntegrationsManage = "integrations.manage";
     // R1: prepare, activate or roll back the space's embedding index.
     public const string IndexManage = "index.manage";
+    // O2: the space's operation metrics (ingestion, searches, chat, latency, errors).
+    public const string OperationsRead = "operations.read";
 
     public static readonly IReadOnlyList<string> All =
     [
         MembersRead, MembersInvite, MembersRemove, RolesAssign, CatalogsRead, CatalogsWrite,
         ParametersRead, ParametersWrite, ParametersPublish, DocumentsRead, DocumentsWrite, DocumentsMove, DocumentsDelete, TrashRead, TrashPurge,
-        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage, IndexManage,
+        SourcesRead, SourcesImport, SourcesManage, AgentActionsConfirm, AuditRead, IntegrationsManage, IndexManage, OperationsRead,
     ];
 }
 
@@ -59,7 +61,7 @@ public static class Roles
             Permission.MembersRead, Permission.CatalogsRead, Permission.CatalogsWrite,
             Permission.ParametersRead, Permission.ParametersWrite, Permission.ParametersPublish,
             Permission.DocumentsRead, Permission.SourcesRead, Permission.SourcesManage, Permission.AuditRead,
-            Permission.IndexManage,
+            Permission.IndexManage, Permission.OperationsRead,
             Permission.TrashRead,
         ],
         [Editor] =

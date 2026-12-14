@@ -176,8 +176,69 @@ services:
       interval: 3s
       retries: 60
 
+  # O2 (optional): Prometheus scrapes the API's /metrics inside the Docker network and Grafana
+  # shows the FolioTrace · Operación dashboard. deploy/install.sh --observability enables the
+  # profile and writes FOLIO_GRAFANA_PASSWORD. Grafana listens on loopback (user admin).
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        test -n "$$FOLIO_METRICS_TOKEN" || { echo "Set FOLIO_METRICS_TOKEN" >&2; exit 1; };
+        umask 077; printf '%s' "$$FOLIO_METRICS_TOKEN" > /prometheus/.token;
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
+        --storage.tsdb.retention.time=$$FOLIO_PROMETHEUS_RETENTION --web.listen-address=:9090
+    environment:
+      FOLIO_METRICS_TOKEN: ${FOLIO_METRICS_TOKEN:-}
+      FOLIO_PROMETHEUS_RETENTION: ${FOLIO_PROMETHEUS_RETENTION:-30d}
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    networks: [backend, monitor]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:9090/-/ready"]
+      interval: 3s
+      retries: 30
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command: ['test -n "$$GF_SECURITY_ADMIN_PASSWORD" || { echo "Set FOLIO_GRAFANA_PASSWORD" >&2; exit 1; }; exec /run.sh']
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${FOLIO_GRAFANA_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/foliotrace.json
+    ports:
+      - ${FOLIO_GRAFANA_BIND:-127.0.0.1}:${FOLIO_GRAFANA_PORT:-3001}:3000
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    networks: [monitor, edge]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:3000/api/health"]
+      interval: 3s
+      retries: 40
+
 networks:
   backend:
+    internal: true
+  # O2: Prometheus and Grafana only.
+  monitor:
     internal: true
   edge: {}
 
@@ -187,3 +248,6 @@ volumes:
   # ASP.NET Core data protection keys (sign-in state). Not needed in backups: losing them only
   # interrupts logins in progress.
   keys:
+  # O2 (observability profile): metrics history and Grafana state. Not needed in backups.
+  prometheus:
+  grafana:
